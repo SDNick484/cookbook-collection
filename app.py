@@ -794,7 +794,8 @@ def healthz():
     database answers, both full-text indexes answer (if this SQLite has FTS5) and DATA_DIR can be written to;
     otherwise 503 {"ok": false, "fts": ..., "reason": "db" | "fts" | "data-dir"}. Details go to the server log.
     "fts" is true when the indexes were queried successfully. The data-dir check is os.access plus free space, not a
-    write per request: this route is public and a probe must not be able to make the app write files."""
+    write per request: this route is public and a probe must not be able to make the app write files.
+    Both answers also carry "commit" (see deployed_commit): the deployer compares it with what it deployed."""
     reason, fts = None, False
     try:
         con = db()
@@ -819,8 +820,22 @@ def healthz():
             app.logger.warning("healthz: data directory check failed: %s", e)
             reason = "data-dir"
     if reason:
-        return {"ok": False, "fts": fts, "reason": reason}, 503
-    return {"ok": True, "fts": fts}
+        return {"ok": False, "fts": fts, "reason": reason, "commit": deployed_commit()}, 503
+    return {"ok": True, "fts": fts, "commit": deployed_commit()}
+
+
+def deployed_commit():
+    """The commit this code was deployed from: the first line of COMMIT beside app.py, which the installer and
+    ha-deploy write (deploy/app.toml). Read on every request, so it is never stale after a deploy; None when the
+    file is missing or its first line is not a full SHA of 40 lowercase hex characters. The repo is public, so
+    the SHA says nothing an anonymous caller could not already see."""
+    try:
+        with open(APP_DIR / "COMMIT", "rb") as f:
+            line = f.readline(128)
+    except OSError:
+        return None
+    m = re.fullmatch(rb"([0-9a-f]{40})\n?", line)
+    return m.group(1).decode() if m else None
 
 
 def cuisine_condition(name):

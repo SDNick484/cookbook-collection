@@ -1,0 +1,24 @@
+# What the service needs at run time, one path per line, relative to the repo root.
+# The one list behind both ways the app is shipped: deploy/build.sh copies exactly these into a
+# release for ha-deploy, and installer/build.sh copies them (plus README.md and tests) into the
+# one-file installer. A new top-level module goes here; tests/test_release_files.py fails when a
+# tracked top-level .py file is missing, and when either script grows a list of its own.
+app.py
+dinnerlog.py
+cook.py
+scan.py
+mcp.py
+wishlist.py
+wanted.py
+eyb.py
+ingredients.py
+photos.py
+online.py
+ask.py
+house.py
+capture.py
+changes.py
+importer.py
+seed.json
+ops
+static

@@ -7,8 +7,24 @@ cd "$(dirname "$0")/.."
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p dist "$STAGE/cookbooks"
-cp -r app.py dinnerlog.py cook.py scan.py mcp.py wishlist.py wanted.py eyb.py ingredients.py photos.py online.py ask.py house.py capture.py changes.py importer.py seed.json README.md ops static tests "$STAGE/cookbooks/"
+# What the service runs is deploy/release-files, the same list deploy/build.sh ships as a release.
+while IFS= read -r f; do
+  case "$f" in '' | '#'*) continue ;; esac
+  cp -r "$f" "$STAGE/cookbooks/"
+done < deploy/release-files
+cp -r README.md tests "$STAGE/cookbooks/"
+mkdir "$STAGE/cookbooks/deploy"
+cp deploy/cookbooks.initd "$STAGE/cookbooks/deploy/"   # the installer installs it as /etc/init.d/cookbooks
 find "$STAGE" \( -name __pycache__ -o -name .pytest_cache \) -prune -exec rm -rf {} +
+# COMMIT is what /healthz reports as "commit": the SHA, then owner/name, the same two lines
+# ha-deploy writes into a release. Only a clean git checkout of this repo gets one: a build
+# with local changes is not that commit.
+if [ -e .git ] && SHA=$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null) &&
+   [ -z "$(git status --porcelain 2>/dev/null)" ]; then
+  printf '%s\n%s\n' "$SHA" "${COOKBOOKS_REPO:-SDNick484/cookbook-collection}" > "$STAGE/cookbooks/COMMIT"
+else
+  echo "Not a clean git checkout: the payload has no COMMIT, so /healthz will report \"commit\": null."
+fi
 OUT=dist/setup-cookbooks.sh
 ESC_HOOK=$(printf '%s' "${HA_WEBHOOK_ID:-}" | sed 's/[\\&|]/\\&/g')
 # Don't leak the builder's user/group into the archive. GNU tar can rewrite it; BusyBox tar (Alpine's

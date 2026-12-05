@@ -240,7 +240,8 @@ def test_write_tool_log_line_has_no_token(c, monkeypatch, rid, caplog):
 # ------------------------------------------------------------ settings reach the service
 def test_settings_are_installed_exported_and_documented():
     head = (A.APP_DIR / "installer" / "setup-head.sh").read_text()
-    export = head.split("export DATA_DIR", 1)[1].split("\n")[0]
+    initd = (A.APP_DIR / "deploy" / "cookbooks.initd").read_text()  # the init script the installer and ha-deploy install
+    export = initd.split("export DATA_DIR", 1)[1].split("\n")[0]
     env_example = (A.APP_DIR / ".env.example").read_text()
     readme = (A.APP_DIR / "README.md").read_text()
     for var in ("MCP_WRITE", "MCP_URL_TOKEN"):

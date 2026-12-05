@@ -6,7 +6,7 @@ and an MCP server at `/mcp`. README.md is the user-facing guide; this file is ho
 ## Map
 | File | What's in it |
 |---|---|
-| `app.py` | Core: schema + `init_db`, `connect()`/`db()`, `fold()` (accent/case folding, also an SQL function), FTS (`books_fts`, `recipes_fts`), auth (`editor_required`, `access_identity`, the per-worker Access key cache `_signing_key`), security headers (`CSP`, `security_headers`) and `/robots.txt`, books/recipes/facets API, index paste import (`parse_index`, `mark_duplicates`, `index_commit`), `PUBLIC_BOOKS`, `cuisine_condition()`, `env_int`/`local_midnight`, `/healthz` (deep check: database, both FTS tables, DATA_DIR) |
+| `app.py` | Core: schema + `init_db`, `connect()`/`db()`, `fold()` (accent/case folding, also an SQL function), FTS (`books_fts`, `recipes_fts`), auth (`editor_required`, `access_identity`, the per-worker Access key cache `_signing_key`), security headers (`CSP`, `security_headers`) and `/robots.txt`, books/recipes/facets API, index paste import (`parse_index`, `mark_duplicates`, `index_commit`), `PUBLIC_BOOKS`, `cuisine_condition()`, `env_int`/`local_midnight`, `/healthz` (deep check: database, both FTS tables, DATA_DIR; reports `deployed_commit()`) |
 | `dinnerlog.py` | Dinner Log history: pulled over HTTP into `dl_meals` and `dl_photos` (`pull_history`, `fetch_dl_photo`), matched to books and recipes and rebuilt into `cooked` (`rebuild_cooked`: uid, then ids, then title + page + name), `ensure_synced()` starts background pulls under a DB lease (`try_lease`, `background_pull`). Also `cooked_by_book` / `cooked_by_recipe` / `cooked_stats_for`, `meta_get` / `meta_set` for the `meta` table, the `/admin/api/dinnerlog*` routes |
 | `cook.py` | `cook_rank` (the one ranking behind the Cook page `/admin/api/cook`, `/admin/api/suggest`, MCP `suggest_recipes` and Dinner Log's `/admin/api/pick`; those are thin wrappers, so change modes and ordering there; a new mode goes in `COOK_MODES`, `SUGGEST_MODES` and `PICK_MODES` unless it is deliberately missing from one), the collection stats and `shelf_check` (Stats → Shelf check, also in MCP `cooking_stats`), shelf (on loan) tracking. `QUIET_BOOK`, `NEVER_COOKED_BOOK`, `books_by_dinners` and `index_coverage` are the shared pieces: the neglected mode and Shelf check must name the same books |
 | `scan.py` | Photo index import (Claude API, background jobs in `photo_jobs`; whole-index scans are a parent row with one child per page, `scan_state` derives the status, `merge_pages` joins them, `pages_today` enforces `PHOTO_DAILY_LIMIT`), `messages_api` (the Claude API call, also used by Ask), `model_call` (one request, effort fallback), and the job helpers capture.py shares: `photo_slot`, `finish_job`, `child_jobs`, `PARENT_STATUSES`. The `ANTHROPIC_*` settings |
@@ -23,10 +23,11 @@ and an MCP server at `/mcp`. README.md is the user-facing guide; this file is ho
 | `changes.py` | Change history and undo (More → Recent changes): the `changes` table (`migrate` prunes by `CHANGES_KEEP_DAYS`), snapshots (`book_state`/`recipe_state`/`location_state`, `fingerprint`, `diff`), `Recorder` (touch rows before a write, `created()` after an insert, `finish()` before the commit), `undo()` and its refusals (`Conflict`), `summarize()` (plain words), the editor-only routes `/admin/api/changes*` |
 | `importer.py` | Loads the JSON export back in (`python3 -m importer`, also `import_data(con, data, ...)`): reconcile by uid, then ISBN, then title + first author; `--replace`, `--dry-run`, `--photos`. One transaction; needs `app.connect()` for `fold()`. `SKIP_SEED=1` stops `init_db` seeding an empty DB. No routes. Export carries `version` (`EXPORT_VERSION`, bump only for breaking shape changes) |
 | `static/` | Single-page app (`app.js`, `style.css`, `index.html`) |
-| `installer/` | `build.sh` -> `dist/setup-cookbooks.sh` (Alpine/OpenRC installer: `setup-head.sh` + base64 tarball). Also writes `/etc/logrotate.d/cookbooks` (only if absent) and installs `tzdata` |
+| `installer/` | `build.sh` -> `dist/setup-cookbooks.sh` (Alpine/OpenRC installer: `setup-head.sh` + base64 tarball of `deploy/release-files`, `README.md`, `tests`, the init script and, from a clean checkout, `COMMIT`). Also writes `/etc/logrotate.d/cookbooks` (only if absent) and installs `tzdata`. Where `/opt/cookbooks/current` exists (see Deployment) it leaves the app, the init script, and the running service alone |
+| `deploy/` | Continuous deployment through ha-deploy's release mode (see Deployment): `app.toml` (the manifest), `release-files` (what the service needs at run time, one path per line; the one list both build scripts ship), `build.sh` (one release into `$HADEPLOY_OUT`), `cookbooks.initd` (the OpenRC script, installed as `/etc/init.d/cookbooks` by the installer and by the deployer), `rehearse.sh` (the CI `release` job) |
 | `ops/` | `app-backup` (nightly snapshots; warns when images have no `BACKUP_TARGET`), `app-restore` (`--list`, `--dry-run`, restore), `app-health`, `app-notify`, all POSIX `sh` for BusyBox (no bash); `migrate-ops` moves files from older container-named paths. `tests/test_app_backup.py` and `test_app_restore.py` run the real scripts against a fake root through env overrides (`LIB_DIR`, `LOCAL_DIR`, `RC_SERVICE`, ...) and need the `sqlite3` CLI |
 | `tests/` | pytest; each file sets `DATA_DIR` to a temp dir and seeds from `seed.json`. `test_scan.py` covers scans, merging and the page-number forms; `test_capture.py` the recipe reader; `test_changes.py` the change history (round trips, refusals, batches, retention, no leaks) |
-| `.github/` | `workflows/ci.yml`: `pytest` (Alpine's python3 and the current stable Python), `alpine` (apk packages, then the real installer under OpenRC, on the production release and `latest`), `ui-tests`, `upgrade-path`, `seam-contract`, `shellcheck`, `ruff`, `gitleaks`. `scripts/`: `install-openrc-stub.sh`, `run-ui-tests.sh`, `upgrade_path.py`. `dependabot.yml`: one weekly PR each for actions and pip. Actions are pinned by commit SHA |
+| `.github/` | `workflows/ci.yml`: `pytest` (Alpine's python3 and the current stable Python), `alpine` (apk packages, then the real installer under OpenRC, on the production release and `latest`), `ui-tests`, `upgrade-path`, `seam-contract`, `shellcheck`, `ruff`, `gitleaks`, `release` (`deploy/rehearse.sh`). `scripts/`: `install-openrc-stub.sh`, `run-ui-tests.sh`, `upgrade_path.py`. `dependabot.yml`: one weekly PR each for actions and pip. Actions are pinned by commit SHA |
 | `requirements-dev.txt`, `requirements-ui.txt`, `ruff.toml` | CI-only pins (production installs apk packages, so a bump never reaches a deployment) and the ruff config (E9 and F only; each per-file ignore says why) |
 
 Modules register routes onto `app.app` and add their tables in a `migrate(con)` that `init_db` calls.
@@ -35,13 +36,14 @@ Modules register routes onto `app.app` and add their tables in a `migrate(con)` 
 ```sh
 python -m pytest -q                      # full suite, ~10 s
 sh installer/build.sh                    # -> dist/setup-cookbooks.sh
-for f in installer/*.sh ops/* .github/scripts/*.sh; do sh -n "$f"; done   # one file per `sh -n`: it only parses the first
+for f in installer/*.sh ops/* .github/scripts/*.sh deploy/*.sh deploy/*.initd; do sh -n "$f"; done   # one file per `sh -n`: it only parses the first
 DATA_DIR=$(mktemp -d) LAN_EDIT=1 python3 app.py   # local server on :8767; /admin edits from localhost
 ```
 The checks CI runs (see README, "Checks"):
 ```sh
 ruff check .                              # E9 + F only; config in ruff.toml
-shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh
+shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh deploy/*.sh
+docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh   # the `release` job; tests committed HEAD, needs a plain clone (not a worktree)
 sh .github/scripts/run-ui-tests.sh        # browser tests; fails on any skip (PYTHON=python3 to pick the interpreter)
 python3 .github/scripts/upgrade_path.py   # database from b25b194 -> current code; needs full git history
 gitleaks git --redact .                   # secrets in the history
@@ -52,18 +54,22 @@ Chromium for Playwright checks: `/opt/pw-browsers/chromium-*/chrome-linux/chrome
 - `static/index.html` links `/static/app.js` and `/static/style.css` without a version: `render_index()` adds `?v=<content hash>` at
   startup and those URLs are served `immutable` for a year (the page itself is `no-cache` with an ETag). Don't hand-write a
   `?v=`. A new asset file that the page links must be added to `ASSET_FILES` in `app.py`.
-- A new top-level module must be added to the `cp` list in `installer/build.sh` and imported at the bottom of `app.py`.
+- A new top-level module must be added to `deploy/release-files` (the one list `installer/build.sh` and `deploy/build.sh`
+  both copy; neither script names files itself, and `tests/test_release_files.py` fails on a missing module) and imported at the bottom of `app.py`.
   Route registration follows that import order and `init_db` runs each module's `migrate(con)` in the order it lists them,
   so add to both at the place you want. Call another module's functions module-qualified (`dinnerlog.ensure_synced()`),
   and make tests patch the module that defines the name (`monkeypatch.setattr(scan, "call_claude", ...)`): patching a
   `from x import y` copy leaves the real function in place.
-- A new env var must be added to the `export` line in `installer/setup-head.sh`, or the service never sees it.
+- A new env var must be added to the `export` line in `deploy/cookbooks.initd` (and as an `add_setting` in
+  `installer/setup-head.sh`), or the service never sees it.
   `TZ` is the exception: it is exported on its own line only when non-empty, because an empty `TZ` means UTC and
   overrides `/etc/localtime`. It sets when `local_midnight()` (the Ask and photo daily limits) falls; the default is
   the machine's zone, which is UTC on a stock Alpine install.
-- `/healthz` is public and unauthenticated. It returns only `ok`, `fts` and, on failure, a short `reason`
+- `/healthz` is public and unauthenticated. It returns only `ok`, `fts`, `commit` and, on failure, a short `reason`
   (`db`, `fts`, `data-dir`) with 503; exception text goes to the log, never the response. It must not write
   (a public probe must not make the app touch the disk). `ops/app-health` only looks at the status code.
+  `commit` is the first line of `COMMIT` beside `app.py`, read on every request, and null unless it is 40 lowercase
+  hex characters: the deployer compares it with what it deployed, so never cache it or bake it in.
 - The installer never overwrites a file the owner may have edited: `/etc/conf.d/*` only gains missing keys,
   `/etc/logrotate.d/cookbooks` is written only when absent. New ops files follow the same rule.
 - Production runs gunicorn with `--workers 2`: no state in process memory between requests (use the DB).
@@ -133,9 +139,27 @@ Chromium for Playwright checks: `/opt/pw-browsers/chromium-*/chrome-linux/chrome
   `tests/test_hygiene.py` fails on container/VM IDs and home-directory paths; names, hostnames and emails
   can't be listed there, so check diffs for them yourself.
 
+## Deployment
+Every merge to `main` whose checks passed is deployed by [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release
+mode, from cron on the server; its `docs/contract.md` is the format of `deploy/app.toml`. A release is
+`/opt/cookbooks/releases/<sha>` (what `deploy/build.sh` wrote, plus the deployer's `COMMIT`), `/opt/cookbooks/current`
+links to the running one, and a release that does not come up healthy with its own commit on `/healthz` is rolled
+back, data included (the deployer snapshots `/var/lib/cookbooks` first).
+- Anything that names a path under `/opt/cookbooks` must work in both layouts: `current` when it exists, else
+  `/opt/cookbooks` itself (the init script and the README's importer command do). `deploy/rehearse.sh` proves it.
+- The manifest's `apk_packages` equals the installer's `apk add` (a test checks). There is no venv and no `migrate`
+  (the app migrates when it starts).
+- The ops jobs (`app-backup`, `app-health`, log rotation) and `app-restore` run as root and cover other apps, so they
+  are not in the manifest: the installer installs them, as copies outside `/opt/cookbooks`. A change under `ops/` or
+  in the installer's settings reaches the server only when the installer is run there again.
+- `ignore_paths` in the manifest lists what never changes what runs; a merge touching only those is not deployed.
+- The deployer waits for every check that ran on the commit, so a red `seam-contract` or `alpine:latest` also holds
+  a deploy back.
+
 ## Release flow
-Develop on a branch, run the tests and the checks above, open a PR, wait for every CI job to pass, merge it, then build
-the installer and hand over `dist/setup-cookbooks.sh`. When production moves to a new Alpine release, change the `alpine`
+Develop on a branch, run the tests and the checks above, open a PR, wait for every CI job to pass, and merge it: the
+deployer does the rest (see Deployment). On a server without ha-deploy, build the installer and hand over
+`dist/setup-cookbooks.sh`, as before. When production moves to a new Alpine release, change the `alpine`
 matrix and the first Python in the `pytest` matrix in `ci.yml` (the `python3` that release ships) in the same PR.
 The installer is safe to rerun. It keeps `/var/lib/cookbooks` and `/etc/conf.d/cookbooks` and backs up the DB first
 (`app-restore --list` shows that copy as `cookbooks-before-upgrade-<time>`; the CI Alpine job runs a full

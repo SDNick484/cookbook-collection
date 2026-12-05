@@ -67,7 +67,7 @@ jobs:
       - name: Syntax-check shell scripts
         run: |
           # one file per `sh -n`: given several arguments it parses only the first and treats the rest as arguments
-          for f in installer/build.sh installer/setup-head.sh ops/* .github/scripts/*.sh; do
+          for f in installer/build.sh installer/setup-head.sh ops/* .github/scripts/*.sh deploy/*.sh deploy/*.initd; do
             echo "sh -n $f"
             sh -n "$f"
           done
@@ -280,7 +280,7 @@ jobs:
         run: python -m pip install shellcheck-py==0.11.0.1
 
       - name: shellcheck
-        run: shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh
+        run: shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh deploy/*.sh
 
   ruff:
     # Errors only: syntax errors (E9) and pyflakes (F), set in ruff.toml. No formatter, no style rules.
@@ -439,3 +439,22 @@ jobs:
       - name: Server logs
         if: failure()
         run: tail -n 60 "$SEAM_DIR/catalog.log" "$SEAM_DIR/dinner.log"
+
+  release:
+    # What ha-deploy's release mode does with this repo (deploy/app.toml), rehearsed with the real deployer in a
+    # container of the production Alpine release: the installer, adoption of that install, a deploy, a deploy that
+    # cannot start and is rolled back, the root jobs and app-restore once the old files are gone, and the installer
+    # again. See deploy/rehearse.sh. The deployer only deploys commits whose checks passed, so this job is what keeps
+    # a broken build script, init script, or installer off the server.
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rehearse adopt, deploy, and rollback
+        run: docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh

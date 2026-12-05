@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# OpenRC service for Cookbook Collection. Installed as /etc/init.d/cookbooks by the installer
+# (installer/setup-head.sh) and by ha-deploy's release mode (deploy/app.toml).
+# Settings live in /etc/conf.d/cookbooks, which OpenRC loads before this file. A new setting
+# must be added to the export line below, or the service never sees it.
+name="cookbooks"
+description="Cookbook Collection"
+: ${PORT:=8767}
+: ${DATA_DIR:=/var/lib/cookbooks}
+: ${BIND:=0.0.0.0}
+export DATA_DIR CF_TEAM_DOMAIN CF_AUD ADMIN_EMAILS LAN_EDIT LAN_CIDRS LAN_HOSTS ALLOWED_ORIGINS DINNERLOG_API_URL DINNERLOG_TOKEN ANTHROPIC_API_KEY ANTHROPIC_MODEL ANTHROPIC_EFFORT ANTHROPIC_SEARCH_KEY ANTHROPIC_SEARCH_MODEL ASK_DAILY_LIMIT PHOTO_DAILY_LIMIT MCP_TOKEN MCP_PUBLIC MCP_WRITE MCP_URL_TOKEN PUBLIC_INDEXING WISHLIST_URL WISHLIST_BOOK_URL WISHLIST_PUBLIC_URL DINNERLOG_URL READ_TOKEN HOUSE_BOOK_TITLE RETURN_URL_ORIGINS CHANGES_KEEP_DAYS
+# TZ is exported only when set: an empty TZ would mean UTC and override /etc/localtime
+if [ -n "${TZ:-}" ]; then export TZ; else unset TZ; fi
+# Under ha-deploy's release mode the code is the release that /opt/cookbooks/current points at;
+# after a plain install it is in /opt/cookbooks itself.
+if [ -e /opt/cookbooks/current ]; then
+	cookbooks_dir=/opt/cookbooks/current
+else
+	cookbooks_dir=/opt/cookbooks
+fi
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=10
+respawn_period=600
+command="/usr/bin/gunicorn"
+command_args="--preload --workers 2 --threads 4 --timeout 180 --bind ${BIND}:${PORT} --chdir ${cookbooks_dir} --access-logfile /var/log/cookbooks.log --error-logfile /var/log/cookbooks.log app:app"
+command_user="cookbooks"
+depend() { need net; after firewall; }
+start_pre() { checkpath -f -o cookbooks /var/log/cookbooks.log; }

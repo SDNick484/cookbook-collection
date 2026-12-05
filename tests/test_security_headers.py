@@ -112,7 +112,8 @@ def test_public_indexing_setting(monkeypatch, raw, on):
 def test_public_indexing_reaches_the_service():
     """The installer writes it to conf.d and the init script exports it (else gunicorn never sees it)."""
     head = (A.APP_DIR / "installer" / "setup-head.sh").read_text()
-    export = next(l for l in head.splitlines() if l.startswith("export DATA_DIR"))
+    initd = (A.APP_DIR / "deploy" / "cookbooks.initd").read_text()  # installed as /etc/init.d/cookbooks
+    export = next(l for l in initd.splitlines() if l.startswith("export DATA_DIR"))
     assert " PUBLIC_INDEXING " in export + " "
     assert 'add_setting "$CONF" PUBLIC_INDEXING 1 ' in head
     assert "PUBLIC_INDEXING=1" in (A.APP_DIR / ".env.example").read_text()

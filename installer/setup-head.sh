@@ -3,6 +3,10 @@
 # Re-runnable: upgrades the app in place; never touches existing data, and only *adds*
 # missing settings to existing config files.
 #
+# On a host where ha-deploy's release mode deploys the app (/opt/cookbooks/current exists) it leaves
+# the app, the init script, and the running service alone, and only adds missing settings, the log
+# rotation config (when absent), and the backup, restore, and health jobs.
+#
 #   sh setup-cookbooks.sh               install / upgrade
 #   sh setup-cookbooks.sh --uninstall   remove app + service (keeps /var/lib/cookbooks and backups)
 set -eu
@@ -26,6 +30,13 @@ if [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
+# Under ha-deploy's release mode (deploy/app.toml) the code is /opt/cookbooks/releases/<sha>, with
+# /opt/cookbooks/current pointing at the running one. This installer then leaves /opt/cookbooks, the
+# init script, and the running service alone: upgrades come from merges to main, and ha-deploy takes
+# its own snapshot of the data before each one.
+RELEASE=0
+if [ -e "$APP_DIR/current" ] || [ -L "$APP_DIR/current" ]; then RELEASE=1; fi
+
 echo "==> Installing packages"
 apk add --no-cache python3 py3-flask py3-gunicorn py3-pillow py3-jwt py3-cryptography sqlite tzdata logrotate >/dev/null
 
@@ -34,7 +45,8 @@ if ! python3 -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('creat
 fi
 
 # an upgrade can clean up data when it first starts, so keep a copy of the database as it was
-if [ -f "$DATA_DIR/cookbooks.db" ]; then
+# (not under release mode: this run does not change the app)
+if [ "$RELEASE" = 0 ] && [ -f "$DATA_DIR/cookbooks.db" ]; then
   PRE=/var/backups/apps/cookbooks-before-upgrade-$(date +%Y%m%d-%H%M%S).db
   mkdir -p /var/backups/apps
   if sqlite3 -cmd ".timeout 30000" "$DATA_DIR/cookbooks.db" ".backup '$PRE'" && gzip "$PRE"; then
@@ -46,7 +58,7 @@ if [ -f "$DATA_DIR/cookbooks.db" ]; then
 fi
 
 # stop with the *old* init script before replacing it (v1 used start-stop-daemon, v2 supervise-daemon)
-[ -x /etc/init.d/cookbooks ] && rc-service cookbooks stop >/dev/null 2>&1 || true
+if [ "$RELEASE" = 0 ] && [ -x /etc/init.d/cookbooks ]; then rc-service cookbooks stop >/dev/null 2>&1 || true; fi
 
 echo "==> Creating user and folders"
 addgroup -S "$SVC_USER" 2>/dev/null || true
@@ -57,17 +69,25 @@ mkdir -p "$APP_DIR" "$DATA_DIR/covers" "$DATA_DIR/photos" /var/lib/app-ops /var/
 # database file through this group, so take that access away.
 delgroup "$SVC_USER" dinnerlog 2>/dev/null || true
 
-echo "==> Unpacking app"
 TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 sed -n '/^__PAYLOAD_BELOW__$/,$p' "$0" | tail -n +2 | base64 -d | tar xz -C "$TMP"
-rm -rf "$APP_DIR.new" && mv "$TMP/cookbooks" "$APP_DIR.new"
-rm -rf "$APP_DIR.old"; [ -d "$APP_DIR" ] && mv "$APP_DIR" "$APP_DIR.old"
-mv "$APP_DIR.new" "$APP_DIR"; rm -rf "$APP_DIR.old" "$TMP"
-chown -R root:root "$APP_DIR"
+if [ "$RELEASE" = 1 ]; then
+  echo "==> $APP_DIR/current exists: the app is deployed by ha-deploy, so $APP_DIR is left as it is"
+  PAYLOAD="$TMP/cookbooks"   # only the ops scripts are installed from it
+else
+  echo "==> Unpacking app"
+  rm -rf "$APP_DIR.new" && mv "$TMP/cookbooks" "$APP_DIR.new"
+  rm -rf "$APP_DIR.old"; [ -d "$APP_DIR" ] && mv "$APP_DIR" "$APP_DIR.old"
+  mv "$APP_DIR.new" "$APP_DIR"; rm -rf "$APP_DIR.old"
+  chown -R root:root "$APP_DIR"
+  chmod 755 "$APP_DIR"   # whatever the builder's umask was; ha-deploy also refuses a looser or foreign one
+  PAYLOAD="$APP_DIR"
+fi
 chown -R "$SVC_USER" "$DATA_DIR"
 
 # older versions named the ops files after the container; move them to the generic names
-sh "$APP_DIR/ops/migrate-ops"
+sh "$PAYLOAD/ops/migrate-ops"
 
 # ---------------------------------------------------------------- config
 add_setting() {  # add_setting FILE KEY VALUE COMMENT — only if KEY isn't there yet
@@ -128,27 +148,9 @@ add_setting "$OPS_CONF" KEEP_DAYS 14 "Days of nightly database snapshots to keep
 chmod 600 "$OPS_CONF"
 
 # ---------------------------------------------------------------- service
-cat > /etc/init.d/cookbooks <<'EOF'
-#!/sbin/openrc-run
-name="cookbooks"
-description="Cookbook Collection"
-: ${PORT:=8767}
-: ${DATA_DIR:=/var/lib/cookbooks}
-: ${BIND:=0.0.0.0}
-export DATA_DIR CF_TEAM_DOMAIN CF_AUD ADMIN_EMAILS LAN_EDIT LAN_CIDRS LAN_HOSTS ALLOWED_ORIGINS DINNERLOG_API_URL DINNERLOG_TOKEN ANTHROPIC_API_KEY ANTHROPIC_MODEL ANTHROPIC_EFFORT ANTHROPIC_SEARCH_KEY ANTHROPIC_SEARCH_MODEL ASK_DAILY_LIMIT PHOTO_DAILY_LIMIT MCP_TOKEN MCP_PUBLIC MCP_WRITE MCP_URL_TOKEN PUBLIC_INDEXING WISHLIST_URL WISHLIST_BOOK_URL WISHLIST_PUBLIC_URL DINNERLOG_URL READ_TOKEN HOUSE_BOOK_TITLE RETURN_URL_ORIGINS CHANGES_KEEP_DAYS
-# TZ is exported only when set: an empty TZ would mean UTC and override /etc/localtime
-if [ -n "${TZ:-}" ]; then export TZ; else unset TZ; fi
-supervisor="supervise-daemon"
-respawn_delay=5
-respawn_max=10
-respawn_period=600
-command="/usr/bin/gunicorn"
-command_args="--preload --workers 2 --threads 4 --timeout 180 --bind ${BIND}:${PORT} --chdir /opt/cookbooks --access-logfile /var/log/cookbooks.log --error-logfile /var/log/cookbooks.log app:app"
-command_user="cookbooks"
-depend() { need net; after firewall; }
-start_pre() { checkpath -f -o cookbooks /var/log/cookbooks.log; }
-EOF
-chmod +x /etc/init.d/cookbooks
+# The tracked init script (deploy/cookbooks.initd). Under release mode ha-deploy installs it from
+# the release, so it is not replaced here.
+[ "$RELEASE" = 1 ] || install -m 755 "$APP_DIR/deploy/cookbooks.initd" /etc/init.d/cookbooks
 
 # ---------------------------------------------------------------- log rotation
 # gunicorn keeps /var/log/cookbooks.log open, so that one is rotated by copy-and-truncate: no restart, and at worst
@@ -197,16 +199,20 @@ logrotate -d "$LOGROTATE_CONF" >/dev/null 2>&1 \
 
 # ---------------------------------------------------------------- ops jobs
 echo "==> Installing nightly backups and health checks"
-install -m 755 "$APP_DIR/ops/app-backup" "$APP_DIR/ops/app-notify" "$APP_DIR/ops/app-restore" /usr/local/bin/
+install -m 755 "$PAYLOAD/ops/app-backup" "$PAYLOAD/ops/app-notify" "$PAYLOAD/ops/app-restore" /usr/local/bin/
 mkdir -p /etc/periodic/daily /etc/periodic/15min
 ln -sf /usr/local/bin/app-backup /etc/periodic/daily/app-backup
-install -m 755 "$APP_DIR/ops/app-health" /etc/periodic/15min/app-health
+install -m 755 "$PAYLOAD/ops/app-health" /etc/periodic/15min/app-health
 rc-update add crond default >/dev/null 2>&1 || true
 rc-service crond start >/dev/null 2>&1 || true
 
-echo "==> Starting service"
 rc-update add cookbooks default >/dev/null 2>&1 || true
-rc-service cookbooks start
+if [ "$RELEASE" = 1 ]; then
+  echo "==> Not restarting: the service keeps running the release ha-deploy put in $APP_DIR/current"
+else
+  echo "==> Starting service"
+  rc-service cookbooks start
+fi
 
 i=0
 until wget -qO- "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; do
@@ -219,6 +225,7 @@ echo "==> Taking a first backup"
 
 IP=$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -n1)
 echo
+[ "$RELEASE" = 1 ] && echo "Cookbook Collection is deployed by ha-deploy ($APP_DIR/current -> $(readlink "$APP_DIR/current")): this run only added missing settings and the ops jobs. Upgrades come from merges to main."
 echo "Cookbook Collection is running:  http://$IP:$PORT/"
 echo "Health: $(wget -qO- http://127.0.0.1:$PORT/healthz)"
 DL=$(wget -qO- "http://127.0.0.1:$PORT/admin/api/dinnerlog?force=1" 2>/dev/null | sed -n 's/.*"available": *\(true\|false\).*/\1/p' | head -n1)

@@ -29,6 +29,17 @@ The installer adds `TZ=""` (empty: the server's own zone, so an upgrade changes 
 
 Health alerts post to a Home Assistant webhook. To use them, build with `HA_WEBHOOK_ID=… sh installer/build.sh`, or set `HA_WEBHOOK_ID` in `/etc/conf.d/app-ops` after installing.
 
+### Continuous deployment (optional)
+
+`deploy/app.toml` is the manifest for [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode, which deploys every merge to `main` whose checks passed, and puts the previous release back, data included, if the new one does not come up healthy. On a server set up that way:
+
+- The code is one directory per release, `/opt/cookbooks/releases/<commit>`, built by `deploy/build.sh` from the files listed in `deploy/release-files`, and `/opt/cookbooks/current` links to the one that runs. The service (`deploy/cookbooks.initd`, the same init script the installer installs) runs from `/opt/cookbooks/current` when it exists, and from `/opt/cookbooks` otherwise.
+- `GET /healthz` reports the running commit, which is how the deployer knows a release really started.
+- The installer is still what sets a server up, and it is still safe to run again: when it finds `/opt/cookbooks/current` it leaves the app, the init script, and the running service alone, and only adds missing settings, the log rotation config (when there is none), and the backup, restore, and health jobs. Those jobs run as root and are not part of a release, so a change to `ops/` or to the installer's settings reaches the server when you run the installer there again.
+- A server moves to this once, with `ha-deploy adopt cookbooks`, over the running install. The files the installer left directly in `/opt/cookbooks` are not used afterwards and can be removed.
+
+The `release` check (`deploy/rehearse.sh`) runs all of that with the real deployer in an Alpine container: install, adopt, a deploy, a deploy that cannot start and is rolled back, the jobs and `app-restore` without the old files, and the installer again.
+
 ## Cloudflare (hybrid public + private)
 
 1. **Tunnel → Public hostname**: `cookbooks.example.com` → `http://<server IP>:8767`.
@@ -362,7 +373,7 @@ Older versions named these files after the container (`/etc/conf.d/ctNNN-ops`, `
 - Set `BACKUP_TARGET` to a mounted folder on other storage, e.g. an NFS share from a NAS. Snapshots plus photos and covers are copied there too.
 - **Without `BACKUP_TARGET` only the databases are backed up.** If photos or covers exist, the nightly run logs `WARNING: image files are not backed up: 212 in /var/lib/cookbooks/photos (212)…` to `/var/log/app-ops.log`, and the installer's summary says the same (`app-backup --check-images` prints it on demand). One alert goes to the webhook, named `Backup coverage`, when that state begins, not every night; a matching "up" follows once `BACKUP_TARGET` is set. If `HA_URL` wasn't set at that moment, the alert was only logged and won't repeat until the state has cleared and returned.
 - `/etc/periodic/15min/app-health` checks each app. After ~30 minutes down it sends one alert to a Home Assistant webhook automation, and one more on recovery. Set `HA_URL` and `HA_WEBHOOK_ID` to turn alerts on.
-- `GET /healthz` needs no login and is what `app-health` polls. It runs a trivial query, queries both full-text indexes (when SQLite has FTS5) and checks that the data folder is writable with free space. Healthy: `200 {"fts":true,"ok":true}`. Otherwise `503 {"fts":false,"ok":false,"reason":"db"}` where `reason` is `db`, `fts` or `data-dir`; that is all it reveals, and details go to `/var/log/cookbooks.log`.
+- `GET /healthz` needs no login and is what `app-health` polls. It runs a trivial query, queries both full-text indexes (when SQLite has FTS5) and checks that the data folder is writable with free space. Healthy: `200 {"commit":"<sha>","fts":true,"ok":true}`. Otherwise `503 {"commit":"<sha>","fts":false,"ok":false,"reason":"db"}` where `reason` is `db`, `fts` or `data-dir`; that is all it reveals, and details go to `/var/log/cookbooks.log`. `commit` is the commit the running code was built from (the first line of the `COMMIT` file beside `app.py`, which the installer and the deployer write), or `null` when there is none, as in a local run.
 - The app runs under `supervise-daemon`, so a crash restarts it automatically.
 - **Logs** (`/var/log/cookbooks.log`, the gunicorn access and error log, and `/var/log/app-ops.log`) are rotated by `logrotate` from the daily cron job, using `/etc/logrotate.d/cookbooks`: the gunicorn log weekly or once it passes 10 MB, eight kept; the ops log monthly or past 5 MB, six kept; both compressed. The gunicorn log is rotated with `copytruncate`, so the service isn't restarted; the price is that a line written in the instant between the copy and the truncate can be lost. The installer writes that file only if it doesn't exist, so edit it freely: an upgrade never overwrites it. Check a change with `logrotate -d /etc/logrotate.d/cookbooks`.
 
@@ -404,7 +415,8 @@ The JSON from **More → Download JSON** (or `GET /admin/api/export.json`) can b
 importer. It needs no extra packages. Stop the service first so nothing writes while it runs:
 ```sh
 rc-service cookbooks stop
-cd /opt/cookbooks
+# The running code: the current release under continuous deployment, else the installer's copy.
+cd /opt/cookbooks/current 2>/dev/null || cd /opt/cookbooks
 # Look first: prints what would be inserted, updated, skipped or deleted, and changes nothing.
 DATA_DIR=/var/lib/cookbooks python3 -m importer /path/to/export.json --dry-run
 # Then do it. --photos is optional: a folder holding covers/ and photos/ subfolders (or the files directly).
@@ -454,9 +466,10 @@ Every pull request runs these in GitHub Actions (`.github/workflows/ci.yml`). Ea
 | `ui-tests` | The browser tests (`test_ask_ui`, `test_ask_gate`, `test_frontend_errors`, `test_uid_route`). They skip without Chromium, so this job fails on any skip | `pip install -r requirements-ui.txt && python3 -m playwright install chromium && sh .github/scripts/run-ui-tests.sh` |
 | `upgrade-path` | Builds a database with the code from before uids, shelf locations and house recipes, starts the current code on it, and checks the service starts, every book and recipe has a uid, row counts hold, the change history table is added with no history of earlier edits, and search works | `python3 .github/scripts/upgrade_path.py` |
 | `seam-contract` | [Dinner Log](https://github.com/SDNick484/dinner-log)'s contract tests against this checkout (see [docs/seam.md](docs/seam.md)) | see that repo's `contract.yml` |
-| `shellcheck` | `installer/`, `ops/` and `.github/scripts/` as POSIX sh (BusyBox ash on Alpine) | `shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh` |
+| `shellcheck` | `installer/`, `ops/`, `.github/scripts/`, and `deploy/` as POSIX sh (BusyBox ash on Alpine) | `shellcheck --shell=sh installer/*.sh ops/* .github/scripts/*.sh deploy/*.sh` |
 | `ruff` | Errors only: syntax errors and pyflakes (rules in `ruff.toml`). No formatter, no style rules | `ruff check .` |
 | `gitleaks` | Secrets anywhere in the git history | `gitleaks git --redact .` |
+| `release` | [Continuous deployment](#continuous-deployment-optional) with the real deployer: the installer, adoption, a deploy, a rollback, the root jobs, and the installer again | `docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh` (tests the committed `HEAD`; from a git worktree, mount a plain clone) |
 
 `requirements-dev.txt` and `requirements-ui.txt` are **CI-only** pins. A server installed with `installer/build.sh`
 uses Alpine's `apk` packages, so bumping a pin there never changes a deployment. Dependabot opens one grouped pull

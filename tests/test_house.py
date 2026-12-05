@@ -657,7 +657,7 @@ def test_readme_rollback_matches_the_code():
     assert H.ROLLBACK_SQL.strip() in readme
     for var in ("HOUSE_BOOK_TITLE", "RETURN_URL_ORIGINS"):  # documented, on the service's export line, in .env.example
         assert f"`{var}`" in readme
-        assert var in (A.APP_DIR / "installer" / "setup-head.sh").read_text().split("export DATA_DIR", 1)[1].split("\n")[0]
+        assert var in (A.APP_DIR / "deploy" / "cookbooks.initd").read_text().split("export DATA_DIR", 1)[1].split("\n")[0]
         if (A.APP_DIR / ".env.example").exists():  # not shipped by the installer
             assert f"\n{var}=" in (A.APP_DIR / ".env.example").read_text()
 

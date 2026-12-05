@@ -1,0 +1,24 @@
+# What ha-deploy's release mode needs to deploy this repo on every green merge to main
+# (https://github.com/SDNick484/ha-deploy, docs/contract.md). Nothing here is host specific: the
+# health URL and the pins this file must stay inside are in the deploy host's own registry.
+# deploy/rehearse.sh (the CI `release` job) runs a real adopt, deploy, and rollback with it.
+schema = 1
+service_user = "cookbooks"
+services = ["cookbooks"]
+# The same list as the `apk add` in installer/setup-head.sh (tests/test_release_files.py checks):
+# the app runs on Alpine's own gunicorn and Python packages, so a release holds no venv.
+apk_packages = ["python3", "py3-flask", "py3-gunicorn", "py3-pillow", "py3-jwt", "py3-cryptography", "sqlite", "tzdata", "logrotate"]
+# The database, the covers, and the photos. Snapshotted before every deploy and put back after a
+# failed one. Nothing is left out of the snapshot (no snapshot_exclude): the covers and photos
+# have no other copy unless BACKUP_TARGET is set for the nightly backup, so a release that
+# damaged them could not be undone without it.
+data_dirs = ["/var/lib/cookbooks"]
+build = ["sh", "deploy/build.sh"]
+# Changes to these alone don't change what runs, so they don't need a deploy.
+ignore_paths = [".github", "CLAUDE.md", "README.md", "docs", "installer", "requirements-dev.txt", "requirements-ui.txt", "ruff.toml", "tests"]
+
+# No migrate: the app creates and migrates its schema when it starts. No [[cron]]: the nightly
+# backup and the health check run as root and cover other apps on the server too, so they stay
+# the copies the installer puts in /etc/periodic.
+[init_scripts]
+cookbooks = "deploy/cookbooks.initd"

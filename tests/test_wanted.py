@@ -263,7 +263,8 @@ def test_private_mcp_search_books_skips_wanted(c, monkeypatch):
 # ---------- Task 4: the Wanted list and Bought it ----------
 
 WANTED_KEYS = {"id", "uid", "title", "authors", "publisher", "isbn", "cover_url", "price_cents", "price_currency",
-               "release_date", "released", "buy_url", "want_priority", "on_wish_lists", "created_at"}
+               "release_date", "released", "buy_url", "want_priority", "target_price", "exact_edition", "on_wish_lists",
+               "created_at"}
 
 
 def a_location(c):
@@ -407,8 +408,8 @@ def test_list_wanted_is_private_and_compact(c, monkeypatch):
     assert r["error"]["code"] == -32602 and "Unknown tool" in r["error"]["message"]  # public: not offered
     res = mcp(c, "list_wanted", {}, token="t0k")["structuredContent"]
     b = next(x for x in res["books"] if x["title"] == "Mcp Listed")
-    assert set(b) == {"title", "authors", "price", "release_date", "released", "priority"}
-    assert b["price"] == "€24.50" and b["released"] is False and b["priority"] == 1
+    assert set(b) == {"title", "authors", "price", "target", "release_date", "released", "priority"}
+    assert b["price"] == "€24.50" and b["released"] is False and b["priority"] == 1 and b["target"] is None
     assert res["total"] == q("SELECT count(*) FROM books WHERE status='wanted'")[0][0]
 
 
@@ -439,10 +440,11 @@ def test_fingerprint_ignores_unset_want_columns():
     now = CH.STATE["book"](con, bid)
     con.close()
     before_upgrade = {**now, "row": {k: v for k, v in now["row"].items() if k not in W.COLS}}
-    assert all(now["row"][k] is None for k in W.COLS)
+    assert all(now["row"][k] == W.UNSET.get(k) for k in W.COLS)
     assert CH.fingerprint("book", before_upgrade) == CH.fingerprint("book", now)
-    set_ = {**now, "row": {**now["row"], "price_cents": 100}}
-    assert CH.fingerprint("book", set_) != CH.fingerprint("book", now)  # a set want field is still a change
+    for k, v in (("price_cents", 100), ("target_cents", 2000), ("exact_edition", 1)):
+        set_ = {**now, "row": {**now["row"], k: v}}
+        assert CH.fingerprint("book", set_) != CH.fingerprint("book", now)  # a set want field is still a change
 
 
 def test_editor_total_counts_the_collection_only(c):
@@ -547,3 +549,220 @@ def test_push_still_adds_when_the_cover_fails(c, monkeypatch):
     r = c.post(f"/admin/api/books/{bid}/wishlist", json={"person_id": 2})
     assert r.status_code == 200 and r.json["cover"] is False and r.json["person"] == "Sam"
     assert q("SELECT count(*) FROM wish_items WHERE book_id=?", bid)[0][0] == 1
+
+
+# ---------- price watch, part 1: target price and "this edition only" ----------
+
+ISBN = "9780140449136"
+
+
+_n = iter(range(1, 10_000))
+
+
+def wanted_book(c, **extra):
+    r = c.post("/admin/api/books", json={"title": f"Target Book {next(_n)}", "status": "wanted", **extra})
+    assert r.status_code == 201, r.json
+    return r.json
+
+
+def one_book(c, bid):
+    return next(b for b in c.get("/admin/api/wanted").json["books"] if b["id"] == bid)
+
+
+@pytest.mark.parametrize("raw,cents", [("20", 2000), ("19.99", 1999), ("$20", 2000), ("$ 20.5", 2050), (" 20 ", 2000),
+                                       (20, 2000), (19.99, 1999), ("0.01", 1), ("999.99", 99999), ("999", 99900),
+                                       ("", None), (None, None), ("  ", None)])
+def test_target_price_forms(raw, cents):
+    import wanted as W
+    assert W.clean_fields({"target_price": raw}) == {"target_cents": cents}
+
+
+@pytest.mark.parametrize("raw", ["0", "0.00", "-5", "1000", "999.991", "20.001", "1,000", "20,50", "€20", "£20", "abc",
+                                 "20 dollars", "1e3", "NaN", True, False, [20], {"a": 1}, "$$20", "$"])
+def test_target_price_refusals(raw):
+    import wanted as W
+    with pytest.raises(ValueError, match="Target price"):
+        W.clean_fields({"target_price": raw})
+
+
+def test_target_price_over_http_is_400_with_a_sentence(c):
+    for bad in ("0", "1000", "20.001", "ten"):
+        r = c.post("/admin/api/books", json={"title": "Bad Target", "status": "wanted", "target_price": bad})
+        assert r.status_code == 400 and "999.99" in r.json["error"]
+    bid = wanted_book(c)["id"]
+    assert c.put(f"/admin/api/books/{bid}", json={"target_price": "-1"}).status_code == 400
+    assert q("SELECT target_cents FROM books WHERE id=?", bid)[0][0] is None
+
+
+def test_target_is_kept_cleared_and_returned(c):
+    b = wanted_book(c, target_price="$19.99")
+    bid = b["id"]
+    assert b["target_cents"] == 1999 and b["target_price"] == 19.99
+    assert one_book(c, bid)["target_price"] == 19.99
+    c.put(f"/admin/api/books/{bid}", json={"subtitle": "left out"})  # key omitted: kept
+    assert one_book(c, bid)["target_price"] == 19.99
+    c.put(f"/admin/api/books/{bid}", json={"target_price": 25})
+    assert one_book(c, bid)["target_price"] == 25.0
+    c.put(f"/admin/api/books/{bid}", json={"target_price": ""})  # explicit empty: cleared
+    assert one_book(c, bid)["target_price"] is None
+    c.put(f"/admin/api/books/{bid}", json={"target_price": "30"})
+    c.put(f"/admin/api/books/{bid}", json={"target_price": None})  # null: cleared
+    assert one_book(c, bid)["target_price"] is None
+    assert c.get(f"/admin/api/books/{bid}").json["target_price"] is None
+
+
+def test_target_is_in_usd_whatever_the_list_currency(c):
+    b = wanted_book(c, price="30", price_currency="eur", target_price="20")
+    assert (b["price_cents"], b["price_currency"], b["target_cents"]) == (3000, "EUR", 2000)  # separate from the list price
+
+
+@pytest.mark.parametrize("raw,flag", [(True, 1), (False, 0), (1, 1), (0, 0), ("on", 1), ("true", 1), ("1", 1),
+                                      ("off", 0), ("false", 0), ("0", 0), ("", 0), (None, 0)])
+def test_exact_edition_forms(raw, flag):
+    import wanted as W
+    assert W.clean_fields({"exact_edition": raw}) == {"exact_edition": flag}
+
+
+@pytest.mark.parametrize("raw", ["maybe", 2, -1, [1], 1.5])
+def test_exact_edition_refusals(raw):
+    import wanted as W
+    with pytest.raises(ValueError, match="This edition only"):
+        W.clean_fields({"exact_edition": raw})
+
+
+def test_exact_edition_needs_the_isbn_it_will_have(c):
+    # create: no ISBN sent
+    r = c.post("/admin/api/books", json={"title": "No Isbn Exact", "status": "wanted", "exact_edition": True})
+    assert r.status_code == 400 and "needs an ISBN" in r.json["error"]
+    # create: ISBN sent in the same save
+    b = wanted_book(c, isbn=ISBN, exact_edition=True)
+    assert b["exact_edition"] == 1 and one_book(c, b["id"])["exact_edition"] is True
+    # update: no ISBN stored or sent
+    bid = c.post("/admin/api/books", json={"title": "Later Isbn", "status": "wanted"}).json["id"]
+    assert c.put(f"/admin/api/books/{bid}", json={"exact_edition": True}).status_code == 400
+    assert one_book(c, bid)["exact_edition"] is False
+    # update: the ISBN arrives in the same save
+    assert c.put(f"/admin/api/books/{bid}", json={"exact_edition": True, "isbn": "9780141439518"}).status_code == 200
+    assert one_book(c, bid)["exact_edition"] is True
+    # update: the stored ISBN is enough when the key is left out
+    assert c.put(f"/admin/api/books/{bid}", json={"exact_edition": False}).status_code == 200
+    assert c.put(f"/admin/api/books/{bid}", json={"exact_edition": True}).status_code == 200
+    assert one_book(c, bid)["exact_edition"] is True
+
+
+def test_removing_the_isbn_turns_the_switch_off(c):
+    bid = wanted_book(c, isbn="9780596520687", exact_edition=True)["id"]
+    r = c.put(f"/admin/api/books/{bid}", json={"isbn": ""})
+    assert r.status_code == 200 and r.json["exact_edition"] == 0 and r.json["isbn"] is None
+    assert one_book(c, bid)["exact_edition"] is False
+    # asking for the switch and removing the ISBN in one save is a contradiction, not a silent choice
+    bid2 = wanted_book(c, isbn="9780201633610", exact_edition=True)["id"]
+    r = c.put(f"/admin/api/books/{bid2}", json={"isbn": None, "exact_edition": True})
+    assert r.status_code == 400 and one_book(c, bid2)["exact_edition"] is True
+    # the form's way: ISBN blank, box unchecked
+    assert c.put(f"/admin/api/books/{bid2}", json={"isbn": "", "exact_edition": False}).status_code == 200
+    assert one_book(c, bid2)["exact_edition"] is False
+
+
+def test_changing_the_isbn_keeps_the_switch(c):
+    bid = wanted_book(c, isbn="9780262033848", exact_edition=True)["id"]
+    c.put(f"/admin/api/books/{bid}", json={"isbn": "9780321125217"})
+    assert one_book(c, bid)["exact_edition"] is True
+
+
+def test_target_change_is_recorded_and_undone(c):
+    bid = wanted_book(c, isbn="9780131103627", target_price="20")["id"]
+    c.put(f"/admin/api/books/{bid}", json={"target_price": "15.50", "exact_edition": True})
+    ch = c.get("/admin/api/changes").json["changes"][0]
+    assert ch["entity"] == "book" and ch["action"] == "update"
+    assert q("SELECT target_cents, exact_edition FROM books WHERE id=?", bid)[0][:] == (1550, 1)
+    assert c.post(f"/admin/api/changes/{ch['id']}/undo").status_code == 200
+    assert q("SELECT target_cents, exact_edition FROM books WHERE id=?", bid)[0][:] == (2000, 0)
+    # and the create itself undoes (the book goes away with its target)
+    ch = next(x for x in c.get("/admin/api/changes").json["changes"] if x["action"] == "create"
+              and x["entity_uid"] == q("SELECT uid FROM books WHERE id=?", bid)[0][0])
+    assert c.post(f"/admin/api/changes/{ch['id']}/undo").status_code == 200
+    assert not q("SELECT 1 FROM books WHERE id=?", bid)
+
+
+def test_clearing_a_target_is_recorded_and_undone(c):
+    bid = wanted_book(c, target_price="20")["id"]
+    c.put(f"/admin/api/books/{bid}", json={"target_price": ""})
+    ch = c.get("/admin/api/changes").json["changes"][0]
+    assert c.post(f"/admin/api/changes/{ch['id']}/undo").status_code == 200
+    assert one_book(c, bid)["target_price"] == 20.0
+
+
+def test_seam_keys_for_the_wish_list(c):
+    b = wanted_book(c, isbn="9780735211292", exact_edition=True, target_price="12.5")
+    got = one_book(c, b["id"])
+    assert got["target_price"] == 12.5 and got["exact_edition"] is True
+    assert isinstance(got["target_price"], float) and isinstance(got["exact_edition"], bool)
+    plain = one_book(c, wanted_book(c, status="wanted")["id"])
+    assert plain["target_price"] is None and plain["exact_edition"] is False
+
+
+def test_target_and_edition_never_reach_public_routes(c):
+    import wanted as W
+    b = wanted_book(c, isbn="9781400069286", exact_edition=True, target_price="9")
+    assert c.get("/admin/api/wanted", environ_base=ANON).status_code in (401, 403)
+    for path in anon_get_paths(b["id"], b["uid"]):
+        body = c.get(path, environ_base=ANON).get_data(as_text=True)
+        for key in ("target_price", "target_cents", "exact_edition"):
+            assert key not in body, (path, key)
+    # an owned book that kept the columns is as private as one that is wanted
+    c.put(f"/admin/api/books/{b['id']}", json={"status": "owned"})
+    for path in (f"/api/books/{b['id']}", "/api/books?q=target"):
+        body = c.get(path, environ_base=ANON).get_data(as_text=True)
+        assert "target_price" not in body and "exact_edition" not in body
+    assert {"target_cents", "exact_edition"} <= set(W.COLS)
+
+
+def test_list_wanted_shows_the_target(c, monkeypatch):
+    import mcp as MC
+    monkeypatch.setattr(MC, "MCP_TOKEN", "t0k")
+    add_wanted("Mcp Target Listed", target_cents=1999, want_priority=1)
+    add_wanted("Mcp No Target", want_priority=1)
+    res = mcp(c, "list_wanted", {}, token="t0k")["structuredContent"]
+    by = {x["title"]: x for x in res["books"]}
+    assert by["Mcp Target Listed"]["target"] == "$19.99" and by["Mcp No Target"]["target"] is None
+
+
+def test_the_database_refuses_a_zero_target():
+    import sqlite3
+    con = A.connect()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("INSERT INTO books(title, status, target_cents) VALUES ('Zero Target', 'wanted', 0)")
+    finally:
+        con.rollback()
+        con.close()
+
+
+def test_export_and_import_carry_the_target(c):
+    b = wanted_book(c, isbn="9780316769488", exact_edition=True, target_price="18.25")
+    data = c.get("/admin/api/export.json").json
+    src = next(x for x in data["books"] if x["id"] == b["id"])
+    assert src["target_cents"] == 1825 and src["exact_edition"] == 1
+    c.put(f"/admin/api/books/{b['id']}", json={"target_price": "", "exact_edition": False})
+    import importer as IM
+    con = A.connect()
+    try:
+        IM.import_data(con, {"version": data["version"], "books": [src]})
+        con.commit()
+    finally:
+        con.close()
+    assert q("SELECT target_cents, exact_edition FROM books WHERE id=?", b["id"])[0][:] == (1825, 1)
+
+
+def test_import_drops_a_target_the_app_would_refuse(c):
+    import importer as IM
+    con = A.connect()
+    try:
+        rep = IM.import_data(con, {"version": 1, "books": [{"title": "Imported Bad Target", "status": "wanted",
+                                                           "target_cents": 0, "exact_edition": True}]})
+        con.commit()
+    finally:
+        con.close()
+    assert q("SELECT target_cents, exact_edition FROM books WHERE title='Imported Bad Target'")[0][:] == (None, 1)
+    assert any("target price" in w for w in rep.warnings)

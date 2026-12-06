@@ -422,6 +422,7 @@ def t_list_wanted(a, private):
     books = wanted_order(wanted.wanted_payload(rows))
     return {"books": [{"title": b["title"], "authors": b["authors"][:2],
                        "price": price_text(b["price_cents"], b["price_currency"]),
+                       "target": None if b["target_price"] is None else price_text(round(b["target_price"] * 100), "USD"),
                        "release_date": b["release_date"], "released": b["released"],
                        "priority": b["want_priority"]} for b in books[:WANTED_MAX]],
             "total": len(books)}
@@ -484,8 +485,9 @@ TOOLS = [
      "and index (cookbooks with and without a recipe index).",
      _S()),
     ("list_wanted", True, t_list_wanted,
-     "Cookbooks we want to buy but don't own yet: title, authors, price, release date, whether it's out yet "
-     "(released), and priority 1 (most wanted) to 3. Most wanted first. These aren't part of the collection: never "
+     "Cookbooks we want to buy but don't own yet: title, authors, price, target (the most we'd pay with "
+     "shipping, if set), release date, whether it's out yet (released), and priority 1 (most wanted) to 3. Most "
+     "wanted first. These aren't part of the collection: never "
      f"suggest cooking from them. At most {WANTED_MAX}, of total.",
      _S()),
     ("set_want_to_try", True, t_set_want, "Star (or unstar) a recipe as want-to-try.",

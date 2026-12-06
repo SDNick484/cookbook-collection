@@ -527,3 +527,11 @@ fieldset.want legend { padding: 0 4px; font-size: .88rem; color: var(--muted); }
 .wcard .new { color: var(--ok); font-weight: 600; }
 .wcard .buy, .book dd a[rel~="noreferrer"] { display: inline-flex; align-items: center; min-height: 44px; }
 #wanted-sort { flex: 0 1 auto; min-height: 44px; }
+
+/* the price watch: a target price on a wanted book, and the box that says how the watch stands */
+fieldset.want label.edition { min-height: 44px; flex-wrap: wrap; color: var(--ink); }
+fieldset.want label.edition input { width: auto; flex: none; }
+fieldset.want label.edition .small { flex-basis: 100%; }
+.pbox { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip);
+  font-size: .9rem; overflow-wrap: anywhere; }
+.pbox .pline { font-weight: 600; }

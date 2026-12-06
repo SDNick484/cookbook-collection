@@ -198,7 +198,7 @@ def fingerprint(kind, s):
     f = {k: v for k, v in fields(kind, s).items() if k not in VOLATILE[kind]}
     if kind == "book":  # columns added after a change was recorded (wanted.py): unset, they aren't a change
         import wanted
-        f = {k: v for k, v in f.items() if not (k in wanted.COLS and v is None)}
+        f = {k: v for k, v in f.items() if not (k in wanted.COLS and v == wanted.UNSET.get(k))}
     if kind == "recipe":
         f["book_uid"] = s["book_uid"]
     raw = json.dumps(f, sort_keys=True, ensure_ascii=False, default=str)

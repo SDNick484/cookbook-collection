@@ -1,0 +1,11 @@
+{
+ "_note": "Hand-written from Matinee's recorded token-failure.json (credentials that do not exist).",
+ "status": 401,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "body": {
+  "error": "invalid_client",
+  "error_description": "client authentication failed"
+ }
+}

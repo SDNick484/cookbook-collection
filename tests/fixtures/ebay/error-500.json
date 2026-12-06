@@ -1,0 +1,17 @@
+{
+ "_note": "Hand-written in the shape of Matinee's recorded search-bad-token.json.",
+ "status": 500,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "body": {
+  "errors": [
+   {
+    "errorId": 12000,
+    "domain": "API_BROWSE",
+    "category": "APPLICATION",
+    "message": "There was a problem with an eBay internal system or process. Contact eBay developer support for assistance."
+   }
+  ]
+ }
+}

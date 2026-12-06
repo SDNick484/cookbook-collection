@@ -1,0 +1,11 @@
+{
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "body": {
+  "access_token": "REDACTED-TOKEN",
+  "expires_in": 7200,
+  "token_type": "Application Access Token"
+ }
+}

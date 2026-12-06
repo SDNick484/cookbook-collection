@@ -168,6 +168,9 @@ def verify(old_data, new_data, base, health, log_text):
     offer_cols = [r[1] for r in new.execute("PRAGMA table_info(want_offers)")]
     check(offer_cols[:1] == ["book_id"] and "checked_at" in offer_cols and count(new, "want_offers") == 0,
           "the want_offers table was added, empty")
+    notified_cols = [r[1] for r in new.execute("PRAGMA table_info(want_notified)")]
+    check(notified_cols == ["book_id", "item_id", "total_cents", "notified_at"] and count(new, "want_notified") == 0,
+          "the want_notified table was added, empty")
 
     step("Change history")
     cols = [r[1] for r in new.execute("PRAGMA table_info(changes)")]

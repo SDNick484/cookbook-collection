@@ -644,3 +644,406 @@ def test_wanted_today_is_what_check_uses(monkeypatch, ebay, books):
     assert check(bid) is None and ebay.reqs == []
     monkeypatch.setattr(wanted, "today", lambda: dt.date(2030, 6, 1))
     assert check(bid)["found"] is True
+
+
+# ---------------------------------------------------------------- the notification (Home Assistant, once per deal)
+HOOK_ID = "Zq8Lm3-price-drop-secret-id"
+HOOK_URL = f"https://ha.example.com/api/webhook/{HOOK_ID}"
+ITEM_A, ITEM_B = "v1|237221731492|0", "v1|389501221469|0"   # two recorded listings of Salt, Fat, Acid, Heat (isbn search)
+
+
+@pytest.fixture(autouse=True)
+def _restore_spawn():
+    real = prices._spawn
+    yield
+    prices._spawn = real
+
+
+class Hook:
+    """Every POST to the price webhook, decoded. `exc` makes the next calls raise; `status` is the answer."""
+
+    def __init__(self):
+        self.calls, self.exc, self.status = [], None, 200
+
+    def __len__(self):
+        return len(self.calls)
+
+
+@pytest.fixture()
+def hook(ebay, monkeypatch):
+    """HA_PRICE_WEBHOOK_URL set and answered by a Hook, layered over the FakeEbay. A POST anywhere else is eBay's."""
+    h = Hook()
+
+    def urlopen(req, timeout=None):
+        if req.full_url != HOOK_URL:
+            return ebay(req, timeout)
+        h.calls.append({"method": req.get_method(), "timeout": timeout, "body": json.loads(req.data),
+                        "headers": {k.lower(): v for k, v in req.header_items()}})
+        if h.exc is not None:
+            raise h.exc
+        if h.status >= 400:
+            raise urllib.error.HTTPError(HOOK_URL, h.status, "HA error", {}, io.BytesIO(b""))
+        answer = Resp(b"")
+        answer.status = h.status
+        return answer
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(prices, "HA_PRICE_WEBHOOK_URL", HOOK_URL)
+    return h
+
+
+def listing(item_id, price, shipping="0.00"):
+    """A copy of the first recorded ISBN-search listing with its own item id and money."""
+    import copy
+    item = copy.deepcopy(fixture("search-sfah-gtin.json")["body"]["itemSummaries"][0])
+    item["itemId"] = item_id
+    item["itemWebUrl"] = "https://www.ebay.com/itm/" + item_id.split("|")[1]
+    item["price"]["value"] = price
+    item["shippingOptions"][0]["shippingCost"] = {"value": shipping, "currency": "USD"}
+    return item
+
+
+@pytest.fixture()
+def shelf(ebay, monkeypatch):
+    """What eBay's ISBN search answers, a list the test changes between checks (the token still comes from `ebay`)."""
+    shown = []
+    monkeypatch.setattr(prices, "ebay_search", lambda token, **params: list(shown))
+    return shown
+
+
+@pytest.fixture()
+def target(books):
+    """Salt, Fat, Acid, Heat wanted with a $20 target, this edition only; returns its id."""
+    return books(isbn=SFAH, exact_edition=1, target_cents=2000)
+
+
+def notified(bid):
+    return [tuple(r) for r in q("SELECT item_id, total_cents FROM want_notified WHERE book_id=? ORDER BY item_id", bid)]
+
+
+def test_the_first_deal_posts_one_event_with_the_listing_and_is_recorded(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    offer = check(target)
+    assert offer["meets_target"] and offer["total_price"] == 18.45
+    assert len(hook) == 1
+    call = hook.calls[0]
+    assert call["method"] == "POST" and call["headers"]["content-type"] == "application/json"
+    assert 0 < call["timeout"] <= 10
+    uid = q("SELECT uid FROM books WHERE id=?", target)[0][0]
+    assert call["body"] == {
+        "event": "cookbooks_price_drop", "title": "Salt, Fat, Acid, Heat", "authors": ["Samin Nosrat"],
+        "book_uid": uid, "isbn": SFAH, "target_price": 20.0, "total_price": 18.45, "item_price": 14.5,
+        "shipping_price": 3.95, "condition": offer["condition"], "ships_from": offer["ships_from"],
+        "match": "isbn", "listing_title": offer["listing_title"], "url": "https://www.ebay.com/itm/237221731492"}
+    assert str(target) not in json.dumps(call["body"]).replace(uid, "")   # the uid, never the reusable id
+    assert notified(target) == [(ITEM_A, 1845)]
+
+
+def test_the_same_listing_at_the_same_price_the_next_night_does_not_post_again(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    check(target)
+    check(target)
+    assert len(hook) == 1
+
+
+def test_the_same_listing_dropping_further_posts_again_and_a_rise_does_not(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    shelf[:] = [listing(ITEM_A, "12.50", "3.95")]                  # 16.45
+    check(target)
+    assert [c["body"]["total_price"] for c in hook.calls] == [18.45, 16.45]
+    assert notified(target) == [(ITEM_A, 1645)]
+    shelf[:] = [listing(ITEM_A, "15.50", "3.95")]                  # 19.45: under the target, higher than before
+    check(target)
+    shelf[:] = [listing(ITEM_A, "12.50", "3.95")]                  # back to 16.45
+    check(target)
+    assert len(hook) == 2 and notified(target) == [(ITEM_A, 1645)]
+
+
+def test_a_new_listing_posts_even_at_the_same_total(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    shelf[:] = [listing(ITEM_B, "14.50", "3.95")]
+    check(target)
+    assert [c["body"]["url"] for c in hook.calls] == ["https://www.ebay.com/itm/237221731492",
+                                                      "https://www.ebay.com/itm/389501221469"]
+    assert sorted(notified(target)) == sorted([(ITEM_A, 1845), (ITEM_B, 1845)])
+
+
+def test_a_listing_back_in_the_cheapest_spot_does_not_post_again(target, hook, shelf):
+    # two sellers trading the cheapest spot: A, then B undercuts it, then A is the cheapest again
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    shelf[:] = [listing(ITEM_B, "12.00", "3.95"), listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95"), listing(ITEM_B, "16.00", "3.95")]
+    check(target)
+    assert len(hook) == 2
+    assert [c["body"]["item_price"] for c in hook.calls] == [14.5, 12.0]
+
+
+def test_a_listing_above_the_target_posts_nothing_and_a_raised_target_posts_it(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "20.00", "4.00")]                  # 24.00 against a $20 target
+    assert check(target)["meets_target"] is False
+    assert len(hook) == 0 and notified(target) == []
+    q_con = A.connect()
+    q_con.execute("UPDATE books SET target_cents=2500 WHERE id=?", (target,))
+    q_con.commit()
+    q_con.close()
+    check(target)
+    assert len(hook) == 1 and hook.calls[0]["body"]["target_price"] == 25.0 and hook.calls[0]["body"]["total_price"] == 24.0
+    check(target)
+    assert len(hook) == 1
+
+
+def test_a_raised_target_does_not_repeat_a_listing_already_announced(target, hook, shelf):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(target)
+    q_con = A.connect()
+    q_con.execute("UPDATE books SET target_cents=3000 WHERE id=?", (target,))
+    q_con.commit()
+    q_con.close()
+    check(target)
+    assert len(hook) == 1
+
+
+def test_the_total_exactly_at_the_target_posts_and_nothing_found_does_not(target, hook, shelf):
+    check(target)
+    assert len(hook) == 0 and notified(target) == []
+    shelf[:] = [listing(ITEM_A, "16.00", "4.00")]
+    check(target)
+    assert len(hook) == 1 and hook.calls[0]["body"]["total_price"] == hook.calls[0]["body"]["target_price"] == 20.0
+
+
+def test_with_no_webhook_nothing_is_sent_or_recorded_until_there_is_one(target, hook, shelf, monkeypatch):
+    monkeypatch.setattr(prices, "HA_PRICE_WEBHOOK_URL", "")
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    assert check(target)["meets_target"]                            # the listing still shows in the app
+    assert len(hook) == 0 and notified(target) == []
+    monkeypatch.setattr(prices, "HA_PRICE_WEBHOOK_URL", HOOK_URL)   # the owner sets the webhook up later
+    check(target)
+    assert len(hook) == 1 and len(notified(target)) == 1
+
+
+@pytest.mark.parametrize("exc, status, words", [
+    (urllib.error.URLError("connection refused " + HOOK_URL), 200, "failed: URLError"),
+    (TimeoutError(HOOK_URL), 200, "failed: TimeoutError"),
+    (None, 500, "answered HTTP 500"),
+    (None, 404, "answered HTTP 404"),
+    (None, 302, "answered HTTP 302"),
+])
+def test_a_failed_post_is_not_recorded_logs_the_host_only_and_is_retried(target, hook, shelf, caplog, exc, status, words):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    hook.exc, hook.status = exc, status
+    with caplog.at_level(logging.WARNING):
+        offer = check(target)                                       # the check itself still succeeds
+    assert offer["meets_target"] and offer["found"]
+    assert notified(target) == []
+    warnings = [r for r in caplog.records if r.getMessage().startswith("Price watch")]
+    assert len(warnings) == 1
+    text = warnings[0].getMessage()
+    assert "ha.example.com" in text and words in text
+    assert HOOK_ID not in caplog.text and "webhook/" not in caplog.text
+    assert all(not r.exc_info and HOOK_ID not in str(r.args) for r in caplog.records)
+    hook.exc, hook.status = None, 200                               # Home Assistant is back: the next check sends it
+    check(target)
+    assert len(hook) == 2 and notified(target) == [(ITEM_A, 1845)]
+    check(target)
+    assert len(hook) == 2
+
+
+def test_a_bad_webhook_url_is_a_warning_not_an_error(target, hook, shelf, monkeypatch, caplog):
+    monkeypatch.setattr(prices, "HA_PRICE_WEBHOOK_URL", "not a url at all")
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    with caplog.at_level(logging.WARNING):
+        assert check(target)["found"]
+    assert notified(target) == [] and "not a url" not in caplog.text and "ValueError" in caplog.text
+
+
+def test_an_unexpected_error_while_notifying_never_fails_the_check(target, hook, shelf, monkeypatch, caplog):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    monkeypatch.setattr(prices, "post_price_drop", lambda payload: 1 / 0)
+    with caplog.at_level(logging.WARNING):
+        assert check(target)["found"]
+    assert notified(target) == [] and "ZeroDivisionError" in caplog.text
+    assert q("SELECT item_id FROM want_offers WHERE book_id=?", target)[0][0] == ITEM_A   # the listing is stored
+
+
+def test_the_event_and_the_logs_carry_no_seller_zip_or_credential(target, hook, shelf, caplog):
+    item = listing(ITEM_A, "14.50", "3.95")
+    item["seller"] = {"username": "book_dealer_42", "feedbackPercentage": "99.8", "feedbackScore": 1200}
+    shelf[:] = [item]
+    with caplog.at_level(logging.DEBUG):
+        check(target)
+    sent = json.dumps(hook.calls[0]["body"]) + json.dumps(hook.calls[0]["headers"])
+    assert "book_dealer_42" not in sent and "seller" not in sent and "feedback" not in sent
+    no_secrets(sent)
+    assert HOOK_ID not in sent and "book_dealer_42" not in caplog.text
+    no_secrets(caplog.text)
+    row = q("SELECT * FROM want_notified")[0]
+    assert "book_dealer_42" not in str(tuple(row))
+
+
+def test_the_webhook_url_is_never_served(ebay, hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=None)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    prices._spawn = lambda fn: fn()   # the thread's work, run at once (restored by _restore_spawn)
+    texts = [c.put(f"/admin/api/books/{bid}", json={"target_price": "20"}).get_data(as_text=True)]
+    for url in ("/admin/api/wanted", f"/admin/api/books/{bid}", "/admin/api/me", "/healthz", f"/api/books/{bid}"):
+        texts.append(c.get(url).get_data(as_text=True))
+    for text in texts:
+        assert HOOK_ID not in text and "webhook" not in text.lower() and "notified" not in text.lower()
+
+
+# ---------------------------------------------------------------- from a save: a daemon thread; from the nightly job: direct
+def test_a_save_posts_from_a_daemon_thread_and_the_response_does_not_wait_or_say_so(hook, shelf, books, c, monkeypatch):
+    import threading
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=None)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    started = []
+    monkeypatch.setattr(threading.Thread, "start", lambda self: started.append(self))
+    r = c.put(f"/admin/api/books/{bid}", json={"target_price": "20"})
+    assert r.status_code == 200 and r.json["offer"]["meets_target"] is True
+    assert len(started) == 1 and started[0].daemon and len(hook) == 0   # queued, not yet sent
+    assert "notif" not in r.get_data(as_text=True).lower() and HOOK_ID not in r.get_data(as_text=True)
+    started[0].run()                                                    # what the thread does
+    assert len(hook) == 1 and notified(bid) == [(ITEM_A, 1845)]
+    assert hook.calls[0]["body"]["book_uid"] == q("SELECT uid FROM books WHERE id=?", bid)[0][0]
+
+
+def test_a_save_that_changes_nothing_searched_does_not_post_again(hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=None)
+    prices._spawn = lambda fn: fn()
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    assert c.put(f"/admin/api/books/{bid}", json={"target_price": "20"}).status_code == 200
+    assert c.put(f"/admin/api/books/{bid}", json={"target_price": "20.01"}).status_code == 200
+    assert c.put(f"/admin/api/books/{bid}", json={"target_price": ""}).status_code == 200
+    assert c.put(f"/admin/api/books/{bid}", json={"target_price": "20"}).status_code == 200
+    assert len(hook) == 1                                               # the same listing at the same price: one deal
+
+
+def test_a_failed_post_from_a_save_is_one_warning_and_the_save_stands(hook, shelf, books, c, caplog):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=None)
+    prices._spawn = lambda fn: fn()
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    hook.status = 500
+    with caplog.at_level(logging.WARNING):
+        r = c.put(f"/admin/api/books/{bid}", json={"target_price": "20"})
+    assert r.status_code == 200 and r.json["offer"]["found"] and notified(bid) == []
+    assert [x.getMessage() for x in caplog.records if x.getMessage().startswith("Price watch")] == [
+        "Price watch: Home Assistant (host ha.example.com) answered HTTP 500"]
+    assert HOOK_ID not in caplog.text
+
+
+def test_the_nightly_run_posts_directly_and_waits_for_each_answer(hook, shelf, books, monkeypatch):
+    import threading
+    con = A.connect()
+    con.execute("UPDATE books SET target_cents=NULL WHERE status='wanted'")
+    con.commit()
+    con.close()
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    started = []
+    monkeypatch.setattr(threading.Thread, "start", lambda self: started.append(self))   # a daemon thread would be lost
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    counts, log = run_nightly()
+    assert counts["found"] == 1 and started == [] and len(hook) == 1
+    assert hook.calls[0]["body"]["title"] == "Salt, Fat, Acid, Heat" and notified(bid) == [(ITEM_A, 1845)]
+    assert len(log.strip().splitlines()) == 1                                           # counts only
+    assert HOOK_ID not in log and "ha.example.com" not in log
+    run_nightly()                                                                       # the next night: silently
+    assert len(hook) == 1
+
+
+def test_a_failed_post_in_the_nightly_run_is_one_warning_and_the_run_goes_on(hook, shelf, books, caplog):
+    con = A.connect()
+    con.execute("UPDATE books SET target_cents=NULL WHERE status='wanted'")
+    con.commit()
+    con.close()
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    books(title="Second Book", authors=("Someone Else",), isbn="9780393081084", exact_edition=1, target_cents=2000)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    hook.exc = TimeoutError(HOOK_URL)
+    with caplog.at_level(logging.WARNING):
+        counts, log = run_nightly()
+    assert counts["checked"] == 2 and counts["errors"] == 0                              # it went on to the second book
+    messages = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Price watch")]
+    assert messages == ["Price watch: Home Assistant (host ha.example.com) failed: TimeoutError"] * 2
+    assert HOOK_ID not in log + caplog.text and "webhook/" not in log + caplog.text
+    assert notified(bid) == []
+    hook.exc = None
+    run_nightly()                                                                        # retried the next night
+    assert len(notified(bid)) == 1
+    n = len(hook)
+    run_nightly()
+    assert len(hook) == n
+
+
+# ---------------------------------------------------------------- what is remembered, and for how long
+def test_unwatched_books_are_not_announced(hook, shelf, books):
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    unreleased = books(isbn=SFAH, release_date="2999-01-01", target_cents=2000)
+    no_target = books(title="Another Book", authors=("Someone Else",), isbn="9780393081084", target_cents=None)
+    assert check(unreleased) is None and check(no_target) is None
+    assert len(hook) == 0
+
+
+def test_bought_it_then_undo_does_not_alert_again(hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(bid)
+    assert len(hook) == 1
+    assert c.post(f"/admin/api/books/{bid}/bought", json={}).status_code == 200
+    run_nightly()                                                       # the listing goes, the notified row stays
+    assert q("SELECT 1 FROM want_offers WHERE book_id=?", bid) == [] and notified(bid) == [(ITEM_A, 1845)]
+    change = c.get("/admin/api/changes").json["changes"][0]
+    assert change["op"] == "bought" and c.post(f"/admin/api/changes/{change['id']}/undo").status_code == 200
+    assert q("SELECT status FROM books WHERE id=?", bid)[0][0] == "wanted"
+    check(bid)
+    run_nightly()
+    assert len(hook) == 1                                               # the same listing, the same deal
+
+
+def test_changing_the_target_or_clearing_it_does_not_forget_what_was_announced(hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(bid)
+    for body in ({"target_price": "19"}, {"exact_edition": False}, {"exact_edition": True}, {"target_price": ""}):
+        assert c.put(f"/admin/api/books/{bid}", json=body).status_code == 200
+    assert notified(bid) == [(ITEM_A, 1845)]
+
+
+def test_deleting_the_book_forgets_what_was_announced(hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(bid)
+    assert c.delete(f"/admin/api/books/{bid}").status_code == 200
+    assert notified(bid) == []
+    assert q("SELECT count(*) FROM want_notified WHERE book_id=?", bid)[0][0] == 0
+
+
+def test_want_notified_is_one_row_per_listing_and_needs_a_book(books):
+    bid = books(isbn=SFAH)
+    con = A.connect()
+    assert [r[1] for r in con.execute("PRAGMA table_info(want_notified)")] == ["book_id", "item_id", "total_cents", "notified_at"]
+    con.execute("INSERT INTO want_notified VALUES (?, 'v1|1|0', 1498, '2026-12-03T04:00:00Z')", (bid,))
+    con.execute("INSERT INTO want_notified VALUES (?, 'v1|2|0', 1499, '2026-12-03T04:00:00Z')", (bid,))
+    with pytest.raises(Exception):
+        con.execute("INSERT INTO want_notified VALUES (?, 'v1|1|0', 1400, '2026-12-05T04:00:00Z')", (bid,))
+    with pytest.raises(Exception):
+        con.execute("INSERT INTO want_notified VALUES (987654321, 'v1|3|0', 1400, '2026-12-05T04:00:00Z')")
+    with pytest.raises(Exception):
+        con.execute("UPDATE want_notified SET total_cents = -1")
+    con.rollback()
+    con.close()
+
+
+def test_notified_rows_are_not_in_exports_or_the_change_history(hook, shelf, books, c):
+    bid = books(isbn=SFAH, exact_edition=1, target_cents=2000)
+    shelf[:] = [listing(ITEM_A, "14.50", "3.95")]
+    check(bid)
+    assert "want_notified" not in c.get("/admin/api/export").get_data(as_text=True)
+    for (after,) in q("SELECT after FROM changes WHERE entity='book' AND after LIKE ?", f'%"id": {bid}%'):
+        assert "want_notified" not in (after or "")

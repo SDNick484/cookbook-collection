@@ -1,0 +1,1667 @@
+{
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "request": {
+  "params": {
+   "q": "The Food Lab Lopez-Alt",
+   "category_ids": "267",
+   "filter": "buyingOptions:{FIXED_PRICE},itemLocationCountry:US",
+   "sort": "price",
+   "limit": "100"
+  },
+  "X-EBAY-C-ENDUSERCTX": "contextualLocation=country%3DUS%2Czip%3D10001"
+ },
+ "body": {
+  "total": 37,
+  "limit": 100,
+  "offset": 0,
+  "itemSummaries": [
+   {
+    "itemId": "v1|820406427589|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "15.99",
+     "currency": "USD"
+    },
+    "condition": "Acceptable",
+    "conditionId": "6000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/820406427589?_skw=The+Food+Lab+Lopez-Alt&hash=itembf04089fc5:g:49gAAeSwgf9rCd6~",
+    "itemLocation": {
+     "postalCode": "561**",
+     "country": "US"
+    },
+    "legacyItemId": "820406427589",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-27T19:56:28.000Z"
+   },
+   {
+    "itemId": "v1|137464924474|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "18.99",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "6.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/137464924474?_skw=The+Food+Lab+Lopez-Alt&hash=item20018c493a:g:VEsAAeSwO91qHYAZ",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "137464924474",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-06-29T16:17:33.000Z"
+   },
+   {
+    "itemId": "v1|366730605508|0",
+    "title": "The Food Lab by J. Kenji Lopez-Alt - Better Home Cooking Through Science",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "17.99",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "8.85",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/366730605508?_skw=The+Food+Lab+Lopez-Alt&hash=item5562d8f3c4:g:yGoAAeSweINqzchD",
+    "itemLocation": {
+     "postalCode": "388**",
+     "country": "US"
+    },
+    "legacyItemId": "366730605508",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-13T06:04:37.000Z"
+   },
+   {
+    "itemId": "v1|206467975262|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt Hardcover",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "19.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/206467975262?_skw=The+Food+Lab+Lopez-Alt&hash=item301273485e:g:kFEAAeSwNwVqc1h4",
+    "itemLocation": {
+     "postalCode": "217**",
+     "country": "US"
+    },
+    "legacyItemId": "206467975262",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-05T15:43:22.000Z"
+   },
+   {
+    "itemId": "v1|404321146608|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J Kenji Lopez-Alt: Used",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "29.20",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/404321146608?_skw=The+Food+Lab+Lopez-Alt&hash=item5e236b16f0:g:UwcAAOSwej5kfnFh",
+    "itemLocation": {
+     "postalCode": "894**",
+     "country": "US"
+    },
+    "legacyItemId": "404321146608",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2023-06-05T23:36:00.000Z"
+   },
+   {
+    "itemId": "v1|318824947768|0",
+    "title": "The Food Lab J Kenji Lopez-Alt Hardcover Cook Book W. W. Norton & Co.",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "20.45",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/318824947768?_skw=The+Food+Lab+Lopez-Alt&hash=item4a3b72a038:g:oX4AAeSwYspqmruI",
+    "itemLocation": {
+     "postalCode": "227**",
+     "country": "US"
+    },
+    "legacyItemId": "318824947768",
+    "epid": "14099073211",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-09-04T12:39:23.000Z"
+   },
+   {
+    "itemId": "v1|287659310128|0",
+    "title": "The Food Lab by J. Kenji Lopez-Alt Science cooking Recipe cookbook Hardcover",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "18.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "10.29",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/287659310128?_skw=The+Food+Lab+Lopez-Alt&hash=item42f9d4bc30:g:apwAAeSwLhlq1o3F",
+    "itemLocation": {
+     "postalCode": "857**",
+     "country": "US"
+    },
+    "legacyItemId": "287659310128",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-19T21:46:29.000Z"
+   },
+   {
+    "itemId": "v1|358859305514|0",
+    "title": "THE FOOD LAB: Better Home Cooking Through Science by J. Kenji Lopez-Alt 2015 HC",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "22.50",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "6.95",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/358859305514?_skw=The+Food+Lab+Lopez-Alt&hash=item538dae722a:g:avAAAeSwZlJqalxb",
+    "itemLocation": {
+     "postalCode": "922**",
+     "country": "US"
+    },
+    "legacyItemId": "358859305514",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-29T20:04:28.000Z"
+   },
+   {
+    "itemId": "v1|800510338776|0",
+    "title": "The Food Lab: Better Home Cooking Through Science - J. Kenji Lopez-Alt - HB - VG",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "23.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/800510338776?_skw=The+Food+Lab+Lopez-Alt&hash=itemba622266d8:g:sfEAAeSw5UJqf9j0",
+    "itemLocation": {
+     "postalCode": "775**",
+     "country": "US"
+    },
+    "legacyItemId": "800510338776",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-15T03:15:25.000Z"
+   },
+   {
+    "itemId": "v1|128193345153|0",
+    "title": "The Food Lab Better Home Cooking Through Science J Kenji Lopez-Alt Hardcover ",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "24.99",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/128193345153?_skw=The+Food+Lab+Lopez-Alt&hash=item1dd8eb3681:g:m7EAAeSw~hNq96TB",
+    "itemLocation": {
+     "postalCode": "726**",
+     "country": "US"
+    },
+    "legacyItemId": "128193345153",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-14T00:04:14.000Z"
+   },
+   {
+    "itemId": "v1|168143132364|0",
+    "title": "The Food Lab Better Home Cooking Through Science J. Kenji Lopez-Alt HB Book VGC",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "24.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/168143132364?_skw=The+Food+Lab+Lopez-Alt&hash=item27261c96cc:g:IpIAAeSwIkZph5Eo",
+    "itemLocation": {
+     "postalCode": "980**",
+     "country": "US"
+    },
+    "legacyItemId": "168143132364",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-02-07T19:24:14.000Z"
+   },
+   {
+    "itemId": "v1|336494212328|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt (2015,...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "27.99",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/336494212328?_skw=The+Food+Lab+Lopez-Alt&hash=item4e589e34e8:g:VzkAAeSw9-9pv3nG",
+    "itemLocation": {
+     "postalCode": "913**",
+     "country": "US"
+    },
+    "legacyItemId": "336494212328",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-03-22T05:09:58.000Z"
+   },
+   {
+    "itemId": "v1|147618856850|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt Hardcover",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "30.08",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "6.60",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/147618856850?_skw=The+Food+Lab+Lopez-Alt&hash=item225ec4ff92:g:bEMAAeSwkFNp0epa",
+    "itemLocation": {
+     "postalCode": "730**",
+     "country": "US"
+    },
+    "legacyItemId": "147618856850",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-05T00:26:08.000Z"
+   },
+   {
+    "itemId": "v1|880106472723|0",
+    "title": "The Food Lab: Better Home Cooking Through Science (Hardcover) J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "27.97",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/880106472723?_skw=The+Food+Lab+Lopez-Alt&hash=itemccea6f0513:g:a34AAeSw0l5qqIlt",
+    "itemLocation": {
+     "postalCode": "853**",
+     "country": "US"
+    },
+    "legacyItemId": "880106472723",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-11T19:33:48.000Z"
+   },
+   {
+    "itemId": "v1|227446465339|0",
+    "title": "The Food Lab J Kenji Lopez-Alt Hardcover Cook Book W. W. Norton & Co. New Sealed",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "27.99",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/227446465339?_skw=The+Food+Lab+Lopez-Alt&hash=item34f4dda33b:g:i0IAAeSwusNqWrt3",
+    "itemLocation": {
+     "postalCode": "956**",
+     "country": "US"
+    },
+    "legacyItemId": "227446465339",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-25T01:11:39.000Z"
+   },
+   {
+    "itemId": "v1|227239430596|0",
+    "title": "The Food Lab Better Home Cooking Through Science HC Book Lopez-ALT 1st Edition",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "28.95",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/227239430596?_skw=The+Food+Lab+Lopez-Alt&hash=item34e88689c4:g:SAYAAeSwDy5ppgzk",
+    "itemLocation": {
+     "postalCode": "012**",
+     "country": "US"
+    },
+    "legacyItemId": "227239430596",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-03-02T22:19:29.000Z"
+   },
+   {
+    "itemId": "v1|407149428429|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt (2015,...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "30.00",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/407149428429?_skw=The+Food+Lab+Lopez-Alt&hash=item5ecbff3ecd:g:S44AAeSwMcpqggKM",
+    "itemLocation": {
+     "postalCode": "064**",
+     "country": "US"
+    },
+    "legacyItemId": "407149428429",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-16T18:34:14.000Z"
+   },
+   {
+    "itemId": "v1|960142398659|0",
+    "title": "J Kenji Lopez-Alt / The Food Lab Better Home Cooking Through Science 2015",
+    "leafCategoryIds": [
+     "29223"
+    ],
+    "categories": [
+     {
+      "categoryId": "29223",
+      "categoryName": "Antiquarian & Collectible"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "34.50",
+     "currency": "USD"
+    },
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/960142398659?_skw=The+Food+Lab+Lopez-Alt&hash=itemdf8cf254c3:g:ClcAAeSwOmhq9Qul",
+    "itemLocation": {
+     "postalCode": "600**",
+     "country": "US"
+    },
+    "legacyItemId": "960142398659",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-01T23:08:20.000Z"
+   },
+   {
+    "itemId": "v1|157581951836|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt ",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "39.95",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/157581951836?_skw=The+Food+Lab+Lopez-Alt&hash=item24b09dc35c:g:MBUAAeSwMCVpVZL8",
+    "itemLocation": {
+     "postalCode": "917**",
+     "country": "US"
+    },
+    "legacyItemId": "157581951836",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-12-31T21:18:00.000Z"
+   },
+   {
+    "itemId": "v1|267557994366|0",
+    "title": "The Food Lab Better Home Cooking Through Science by J. Kenji Lopez-Alt Book 2015",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "45.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/267557994366?_skw=The+Food+Lab+Lopez-Alt&hash=item3e4bb2ff7e:g:tt8AAeSw779pd4-t",
+    "itemLocation": {
+     "postalCode": "917**",
+     "country": "US"
+    },
+    "legacyItemId": "267557994366",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-01-26T16:02:00.000Z"
+   },
+   {
+    "itemId": "v1|358582890690|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt (2015,...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "34.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "11.02",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/358582890690?_skw=The+Food+Lab+Lopez-Alt&hash=item537d34b0c2:g:bp8AAeSw9aNqD2NF",
+    "itemLocation": {
+     "postalCode": "958**",
+     "country": "US"
+    },
+    "legacyItemId": "358582890690",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-05-21T19:56:20.000Z"
+   },
+   {
+    "itemId": "v1|800069405213|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "38.99",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/800069405213?_skw=The+Food+Lab+Lopez-Alt&hash=itemba47da4a1d:g:AlIAAeSwtK1qFJaK",
+    "itemLocation": {
+     "postalCode": "112**",
+     "country": "US"
+    },
+    "legacyItemId": "800069405213",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-05-25T18:36:04.000Z"
+   },
+   {
+    "itemId": "v1|396661353117|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt ",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "40.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/396661353117?_skw=The+Food+Lab+Lopez-Alt&hash=item5c5adbea9d:g:VSIAAOSwoN5f~-Ce",
+    "itemLocation": {
+     "postalCode": "980**",
+     "country": "US"
+    },
+    "legacyItemId": "396661353117",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-05-27T16:14:44.000Z"
+   },
+   {
+    "itemId": "v1|157577250444|0",
+    "title": "The Food Lab Better Home Cooking Through Science J. Kenji Lopez-Alt HC",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "40.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/157577250444?_skw=The+Food+Lab+Lopez-Alt&hash=item24b056068c:g:IFgAAeSw8BVpUtK4",
+    "itemLocation": {
+     "postalCode": "017**",
+     "country": "US"
+    },
+    "legacyItemId": "157577250444",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-12-29T19:14:14.000Z"
+   },
+   {
+    "itemId": "v1|135875472332|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt (2015,...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "40.00",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "8.38",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/135875472332?_skw=The+Food+Lab+Lopez-Alt&hash=item1fa2cf2bcc:g:viIAAOSwXY1oNjeh",
+    "itemLocation": {
+     "postalCode": "379**",
+     "country": "US"
+    },
+    "legacyItemId": "135875472332",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-05-27T22:27:28.000Z"
+   },
+   {
+    "itemId": "v1|188151185161|0",
+    "title": "J Kenji Lopez Alt The Food Lab Cookbook Better Home Cooking Science 1st Edition",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "24.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "25.65",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/188151185161?_skw=The+Food+Lab+Lopez-Alt&hash=item2bceaf3f09:g:xzcAAeSwr-tpsv4W",
+    "itemLocation": {
+     "postalCode": "190**",
+     "country": "US"
+    },
+    "legacyItemId": "188151185161",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-03-12T17:55:17.000Z"
+   },
+   {
+    "itemId": "v1|115935410841|0",
+    "title": "THE FOOD LAB Better Cooking Through Science J Kenji Lopez-Alt recipe cook book",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "50.00",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/115935410841?_skw=The+Food+Lab+Lopez-Alt&hash=item1afe49fa99:g:Du8AAOSwcnhlIESb",
+    "itemLocation": {
+     "postalCode": "481**",
+     "country": "US"
+    },
+    "legacyItemId": "115935410841",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2023-10-06T17:57:26.000Z"
+   },
+   {
+    "itemId": "v1|920017282716|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J. Kenji Lopez-alt (English",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "53.20",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/920017282716?_skw=The+Food+Lab+Lopez-Alt&hash=itemd6354da69c:g:BsQAAeSwX4hqxjVN",
+    "itemLocation": {
+     "postalCode": "450**",
+     "country": "US"
+    },
+    "legacyItemId": "920017282716",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-07T12:03:15.000Z"
+   },
+   {
+    "itemId": "v1|358620320225|0",
+    "title": "Food Lab : Better Home Cooking Through Science by J. Kenji Lopez-Alt (2015,...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "44.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "9.55",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/358620320225?_skw=The+Food+Lab+Lopez-Alt&hash=item537f6fd1e1:g:VSIAAOSwoN5f~-Ce",
+    "itemLocation": {
+     "postalCode": "930**",
+     "country": "US"
+    },
+    "legacyItemId": "358620320225",
+    "epid": "24068547516",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-05-31T06:12:04.000Z"
+   },
+   {
+    "itemId": "v1|317676335902|0",
+    "title": "The Food Lab by J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "49.95",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "4.25",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/317676335902?_skw=The+Food+Lab+Lopez-Alt&hash=item49f6fc331e:g:WLkAAeSwD39pRZSP",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "317676335902",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-12-20T16:01:25.000Z"
+   },
+   {
+    "itemId": "v1|286834443490|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J. Kenji Lopez-Alt ",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "24.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "29.75",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/286834443490?_skw=The+Food+Lab+Lopez-Alt&hash=item42c8aa44e2:g:udkAAeSwMOxo0VZg",
+    "itemLocation": {
+     "postalCode": "029**",
+     "country": "US"
+    },
+    "legacyItemId": "286834443490",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-09-22T14:00:32.000Z"
+   },
+   {
+    "itemId": "v1|266580948975|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J Kenji Lopez-Alt: Used",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "49.00",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/266580948975?_skw=The+Food+Lab+Lopez-Alt&hash=item3e117677ef:g:dPkAAOSw~IBlhwBZ",
+    "itemLocation": {
+     "postalCode": "287**",
+     "country": "US"
+    },
+    "legacyItemId": "266580948975",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2023-12-23T15:48:18.000Z"
+   },
+   {
+    "itemId": "v1|397515681529|0",
+    "title": "The Food Lab: Better Home Cooking Thru Science by Lopez-Alt  2015  NEW, sealed",
+    "leafCategoryIds": [
+     "1105"
+    ],
+    "categories": [
+     {
+      "categoryId": "1105",
+      "categoryName": "Textbooks"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     },
+     {
+      "categoryId": "184644",
+      "categoryName": "Textbooks, Education & Reference"
+     }
+    ],
+    "price": {
+     "value": "50.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "9.55",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/397515681529?_skw=The+Food+Lab+Lopez-Alt&hash=item5c8dc7eef9:g:W9IAAeSwiNlpb3At",
+    "itemLocation": {
+     "postalCode": "212**",
+     "country": "US"
+    },
+    "legacyItemId": "397515681529",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-01-20T12:15:46.000Z"
+   },
+   {
+    "itemId": "v1|134875986036|0",
+    "title": "THE FOOD LAB Better Cooking Through Science J Kenji Lopez-Alt HC 2015",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "52.50",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/134875986036?_skw=The+Food+Lab+Lopez-Alt&hash=item1f673c3874:g:QwkAAOSwr3ZllbXd",
+    "itemLocation": {
+     "postalCode": "100**",
+     "country": "US"
+    },
+    "legacyItemId": "134875986036",
+    "epid": "208650242",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2024-01-03T19:39:31.000Z"
+   },
+   {
+    "itemId": "v1|840015085332|0",
+    "title": "Vintage The Food Lab Better Home Cooking Through Science J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "50.00",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "29.75",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/840015085332?_skw=The+Food+Lab+Lopez-Alt&hash=itemc394ccff14:g:sBUAAeSw28hqKaGH",
+    "itemLocation": {
+     "postalCode": "190**",
+     "country": "US"
+    },
+    "legacyItemId": "840015085332",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-12T21:07:57.000Z"
+   },
+   {
+    "itemId": "v1|396920316138|0",
+    "title": "The Food Lab: Better Home Cooking Through Science by J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "171223"
+    ],
+    "categories": [
+     {
+      "categoryId": "171223",
+      "categoryName": "Study Guides & Test Prep"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     },
+     {
+      "categoryId": "184644",
+      "categoryName": "Textbooks, Education & Reference"
+     }
+    ],
+    "price": {
+     "value": "80.95",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "3.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/396920316138?_skw=The+Food+Lab+Lopez-Alt&hash=item5c6a4b60ea:g:aG8AAeSwBhxojveD",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "396920316138",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-08-01T15:05:12.000Z"
+   },
+   {
+    "itemId": "v1|800466799551|0",
+    "title": "The Food Lab by J. Kenji Lopez-Alt",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "69.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "15.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/800466799551?_skw=The+Food+Lab+Lopez-Alt&hash=itemba5f8a0bbf:g:wMkAAeSwgUdqc28l",
+    "itemLocation": {
+     "postalCode": "113**",
+     "country": "US"
+    },
+    "legacyItemId": "800466799551",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-05T17:13:35.000Z"
+   }
+  ]
+ }
+}

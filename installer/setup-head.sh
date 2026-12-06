@@ -135,6 +135,9 @@ add_setting "$CONF" TZ "" "Time zone, e.g. America/Los_Angeles: daily limits (As
 add_setting "$CONF" HOUSE_BOOK_TITLE "House Recipes" "Title of the house book (your own recipes) when it is first created; rename it in the editor later"
 add_setting "$CONF" RETURN_URL_ORIGINS "" "Origins the recipe editor may send you back to after a save, e.g. https://dinners.example.com (comma separated)"
 add_setting "$CONF" CHANGES_KEEP_DAYS 180 "Days of change history (More -> Recent changes) to keep for undo; pruned at startup; 0 = keep everything"
+add_setting "$CONF" EBAY_CLIENT_ID "" "eBay production App ID (developer.ebay.com) for the Wanted list's price watch; empty = price watch off"
+add_setting "$CONF" EBAY_CLIENT_SECRET "" "eBay production Cert ID (the client secret) that goes with EBAY_CLIENT_ID"
+add_setting "$CONF" EBAY_SHIP_ZIP "" "Optional 5-digit US ZIP that eBay works out shipping costs for, e.g. 10001; never shown or logged"
 add_setting "$CONF" READ_TOKEN "$(head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')" \
   "Read-only bearer token for Dinner Log's 'Pick for tonight' (set the same value as COOKBOOK_TOKEN there)"
 chmod 640 "$CONF"; chown root:"$SVC_USER" "$CONF"
@@ -203,6 +206,18 @@ install -m 755 "$PAYLOAD/ops/app-backup" "$PAYLOAD/ops/app-notify" "$PAYLOAD/ops
 mkdir -p /etc/periodic/daily /etc/periodic/15min
 ln -sf /usr/local/bin/app-backup /etc/periodic/daily/app-backup
 install -m 755 "$PAYLOAD/ops/app-health" /etc/periodic/15min/app-health
+# The nightly eBay price check (deploy/check-prices.sh), as the cookbooks user. Under release mode
+# ha-deploy writes this job from deploy/app.toml's [[cron]]; here it is written only when absent.
+PRICE_JOB=/etc/periodic/daily/cookbooks-check-prices
+if [ "$RELEASE" = 0 ] && [ ! -e "$PRICE_JOB" ]; then
+  cat > "$PRICE_JOB" <<EOF
+#!/bin/sh
+# Written by the Cookbook Collection installer: the nightly eBay price check, run as $SVC_USER.
+if [ -e $APP_DIR/current ]; then d=$APP_DIR/current; else d=$APP_DIR; fi
+exec su -s /bin/sh $SVC_USER -c "\$d/deploy/check-prices.sh"
+EOF
+  chmod 755 "$PRICE_JOB"
+fi
 rc-update add crond default >/dev/null 2>&1 || true
 rc-service crond start >/dev/null 2>&1 || true
 
@@ -235,6 +250,7 @@ grep -q '^ANTHROPIC_API_KEY=\(""\|'\'''\''\)\?$' "$CONF" && echo "  - Photo impo
 grep -q '^HA_URL=\(""\|'\'''\''\)\?$' "$OPS_CONF" && echo "  - Health alerts are off until you set HA_URL in $OPS_CONF"
 grep -q '^HA_WEBHOOK_ID=\(""\|'\'''\''\)\?$' "$OPS_CONF" && echo "  - Health alerts also need HA_WEBHOOK_ID in $OPS_CONF (the HA automation's webhook)"
 grep -q '^DINNERLOG_API_URL=\(""\|'\'''\''\)\?$' "$CONF" && echo "  - Cooking history is off until you set DINNERLOG_API_URL and DINNERLOG_TOKEN in $CONF"
+grep -q '^EBAY_CLIENT_ID=\(""\|'\'''\''\)\?$' "$CONF" && echo "  - The Wanted list's eBay price watch is off until you set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in $CONF"
 grep -q '^DINNERLOG_URL=\(""\|'\'''\''\)\?$' "$CONF" && echo "  - 'Log this dinner' links are off until you set DINNERLOG_URL in $CONF"
 # same wording as the nightly warning (app-backup prints it, or nothing when images are covered or absent)
 if msg=$(/usr/local/bin/app-backup --check-images); then echo "  - Warning: $msg"; fi

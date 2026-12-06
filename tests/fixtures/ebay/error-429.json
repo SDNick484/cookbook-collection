@@ -1,0 +1,17 @@
+{
+ "_note": "Hand-written in the shape of Matinee's recorded search-bad-token.json.",
+ "status": 429,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "body": {
+  "errors": [
+   {
+    "errorId": 2001,
+    "domain": "ACCESS",
+    "category": "REQUEST",
+    "message": "There are too many requests. The request limit has been reached for the resource."
+   }
+  ]
+ }
+}

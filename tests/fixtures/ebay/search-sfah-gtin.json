@@ -1,0 +1,197 @@
+{
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "request": {
+  "params": {
+   "gtin": "9781476753836",
+   "filter": "buyingOptions:{FIXED_PRICE},itemLocationCountry:US",
+   "sort": "price",
+   "limit": "100"
+  },
+  "X-EBAY-C-ENDUSERCTX": "contextualLocation=country%3DUS%2Czip%3D10001"
+ },
+ "body": {
+  "total": 4,
+  "limit": 100,
+  "offset": 0,
+  "itemSummaries": [
+   {
+    "itemId": "v1|237221731492|0",
+    "title": "Salt Fat Acid Heat Samin Nosrat Hardcover Culinary Cookbook 100 Recipes 2017 New",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "23.99",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/237221731492?hash=item373b845ca4:g:duMAAeSwp5NrD86n",
+    "itemLocation": {
+     "postalCode": "066**",
+     "country": "US"
+    },
+    "legacyItemId": "237221731492",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-02T15:30:01.000Z"
+   },
+   {
+    "itemId": "v1|389501221469|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "39.99",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/389501221469?hash=item5ab014fa5d:g:gxYAAeSwat1pabID",
+    "itemLocation": {
+     "postalCode": "750**",
+     "country": "US"
+    },
+    "legacyItemId": "389501221469",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-01-16T03:36:44.000Z"
+   },
+   {
+    "itemId": "v1|336390969092|0",
+    "title": "Salt, Fat, Acid, Heat by Samin Nosrat (2017, Hardcover)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "33.95",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "6.20",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/336390969092?hash=item4e5276d704:g:-WkAAeSw8nNpaPzE",
+    "itemLocation": {
+     "postalCode": "199**",
+     "country": "US"
+    },
+    "legacyItemId": "336390969092",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-01-15T14:44:44.000Z"
+   },
+   {
+    "itemId": "v1|168903693200|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking by Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "44.45",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/168903693200?hash=item275371d390:g:0jcAAeSw0AZrEkpL",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "168903693200",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-04T05:06:15.000Z"
+   }
+  ]
+ }
+}

@@ -1831,13 +1831,17 @@ function wireWantFields(form, box) {
   sync();
 }
 
-const WANTED_SORTS = { priority: "Priority", release: "Release date", price: "Price", added: "Recently added" };
+const WANTED_SORTS = { priority: "Priority", deals: "Deals first", release: "Release date", price: "Price", added: "Recently added" };
+// How far under its target a book's cheapest eBay listing is, in cents; null when it isn't at or under.
+const dealGap = (b) => (b.offer && b.offer.meets_target ? Math.round(b.target_price * 100) - Math.round(b.offer.total_price * 100) : null);
 function wantedSorted(books, by) {
   const start = (b) => releaseStart(b.release_date) || "9999";
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const cur = (b) => (!b.price_currency || b.price_currency === "USD" ? "" : b.price_currency);
   const key = {
     priority: (a, b) => (a.want_priority || 4) - (b.want_priority || 4) || cmp(start(a), start(b)),
+    deals: (a, b) => (dealGap(a) == null) - (dealGap(b) == null) || (dealGap(b) || 0) - (dealGap(a) || 0)
+      || (a.want_priority || 4) - (b.want_priority || 4),
     release: (a, b) => cmp(start(a), start(b)),
     price: (a, b) => (a.price_cents == null) - (b.price_cents == null) || cmp(cur(a), cur(b)) || (a.price_cents || 0) - (b.price_cents || 0),
     added: (a, b) => cmp(b.created_at || "", a.created_at || "") || b.id - a.id,
@@ -1845,12 +1849,29 @@ function wantedSorted(books, by) {
   return [...books].sort((a, b) => key(a, b) || cmp(fold(a.title), fold(b.title)));
 }
 // The price watch box under a wanted book's details (list and detail page): one first line, one state per
-// data-state. Only the two states that need no eBay listing exist so far; a listing adds its own states.
+// data-state: unreleased, unchecked, notfound, above, or deal (at or under the target).
+const usd = (dollars) => fmtPrice(Math.round(dollars * 100), "USD");
 function priceBox(b) {
   if (b.target_price == null) return "";
-  const target = esc(fmtPrice(Math.round(b.target_price * 100), "USD"));
+  const target = esc(usd(b.target_price));
   if (!b.released) return `<div class="pbox" data-state="unreleased"><span class="pline">Target ${target} · watched from ${esc(fmtRelease(b.release_date))}</span></div>`;
-  return `<div class="pbox" data-state="unchecked"><span class="pline">Target ${target} · not checked yet</span></div>`;
+  const o = b.offer;
+  if (!o) return `<div class="pbox" data-state="unchecked"><span class="pline">Target ${target} · not checked yet</span></div>`;
+  if (!o.found) return `<div class="pbox" data-state="notfound"><span class="pline">No listings found · target ${target}</span></div>`;
+  const total = esc(usd(o.total_price));
+  const head = o.meets_target ? `${total} with shipping · at or under your ${target}` : `${total} with shipping · target ${target}`;
+  const cost = o.shipping_price > 0 ? `${usd(o.item_price)} + ${usd(o.shipping_price)} shipping` : `${usd(o.item_price)}, free shipping`;
+  const where = o.ships_from ? ` · ships from ${o.ships_from}` : "";
+  const link = /^https:\/\/www\.ebay\.com\//.test(o.url || "")   // only eBay's own listing pages are linked
+    ? `<a class="plink" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">View on eBay ›</a>` : "";
+  return `<div class="pbox" data-state="${o.meets_target ? "deal" : "above"}"><span class="pline">${head}</span>
+    <span class="ptitle">“${esc(o.listing_title)}”${o.condition ? ` · ${esc(o.condition)}` : ""}</span>
+    <div class="pdetail"><span>${esc(cost + where)}</span>${link}</div></div>`;
+}
+// "Dec 3, 4:10 AM" for the Wanted page's "Prices from eBay, checked …" line.
+function checkedLabel(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 function wantedCard(b) {
   const start = releaseStart(b.release_date);
@@ -1873,6 +1894,7 @@ async function wantedView() {
   if (!WANTED_SORTS[by]) by = "priority";
   view.innerHTML = `<h1>Wanted</h1>
     <p class="small muted">Cookbooks we want to buy. They stay off the catalog, and out of public view, until you mark them bought.</p>
+    <p class="small muted hidden" id="wanted-prices"></p>
     <div class="isbnrow"><input id="wanted-q" type="search" placeholder="Search wanted books" aria-label="Search wanted books">
       <select id="wanted-sort" aria-label="Sort">${Object.entries(WANTED_SORTS).map(([k, t]) => `<option value="${k}" ${k === by ? "selected" : ""}>${t}</option>`).join("")}</select></div>
     <div id="wanted-list"><p class="muted">Loading…</p></div>`;
@@ -1892,7 +1914,14 @@ async function wantedView() {
   };
   const load = async () => {
     const q = $("#wanted-q").value.trim();
-    try { books = (await api("wanted" + (q ? "?q=" + encodeURIComponent(q) : ""))).books; } catch (e) { toast(e.message); }
+    try {
+      const r = await api("wanted" + (q ? "?q=" + encodeURIComponent(q) : ""));
+      books = r.books;
+      const p = r.prices || {}, line = $("#wanted-prices");   // omitted while eBay isn't set up
+      const when = p.checked_at ? checkedLabel(p.checked_at) : "";
+      line.textContent = p.configured ? (when ? `Prices from eBay, checked ${when}.` : "Prices from eBay, not checked yet.") : "";
+      line.classList.toggle("hidden", !p.configured);
+    } catch (e) { toast(e.message); }
     draw();
   };
   $("#wanted-q").oninput = debounce(load, 250);

@@ -1,0 +1,27 @@
+{
+ "_note": "Hand-written from Matinee's recorded search-bad-token.json (same status and body), request changed to a book search.",
+ "status": 401,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "request": {
+  "params": {
+   "gtin": "9781476753836",
+   "filter": "buyingOptions:{FIXED_PRICE},itemLocationCountry:US",
+   "sort": "price",
+   "limit": "100"
+  },
+  "X-EBAY-C-ENDUSERCTX": "contextualLocation=country%3DUS%2Czip%3D10001"
+ },
+ "body": {
+  "errors": [
+   {
+    "errorId": 1001,
+    "domain": "OAuth",
+    "category": "REQUEST",
+    "message": "Invalid access token",
+    "longMessage": "Invalid access token. Check the value of the Authorization HTTP request header."
+   }
+  ]
+ }
+}

@@ -8,6 +8,7 @@ import ask
 import capture
 import dinnerlog
 import mcp
+import prices
 import scan
 
 
@@ -42,6 +43,7 @@ def test_loopback_is_still_reachable():
     (capture, "call_claude"), (capture, "run_capture_job"),
     (dinnerlog, "dl_open"), (dinnerlog, "fetch_dl_photo"), (dinnerlog, "pull_history"),
     (dinnerlog, "start_background"), (mcp, "run_tool"),
+    (prices, "ebay_token"), (prices, "ebay_search"), (prices, "check_book"),
 ])
 def test_patch_targets_are_defined_where_they_are_patched(module, name):
     """A name re-exported by another module is a copy: patching it leaves the real function in place."""

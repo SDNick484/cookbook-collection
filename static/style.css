@@ -535,3 +535,7 @@ fieldset.want label.edition .small { flex-basis: 100%; }
 .pbox { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip);
   font-size: .9rem; overflow-wrap: anywhere; }
 .pbox .pline { font-weight: 600; }
+.pbox .pline, .pbox .ptitle { display: block; }
+.pbox[data-state="deal"] { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--chip)); }
+.pbox .pdetail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.pbox .plink { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

@@ -244,6 +244,7 @@ def _init_db_locked():
     online.migrate(con)
     house.migrate(con)  # after online: books.kind must exist
     wanted.migrate(con)
+    prices.migrate(con)  # after wanted: want_offers belongs to wanted books
     dinnerlog.migrate(con)
     cook.migrate(con)
     wishlist.migrate(con)
@@ -1042,6 +1043,8 @@ def get_book(book_id, private):
         r.update(stats if private else {k: stats[k] for k in PUBLIC_RECIPE_COOKED if k in stats})
     if private:
         book.update(dinnerlog.cooked_by_book([book_id]).get(book_id, {}))
+        if row["status"] == "wanted":  # the price watch's listing (editors only, like every want field)
+            book["offer"] = prices.get_offer(db(), book_id, row["target_cents"])
         if book["kind"] is None:  # editors only: how far through the book we are, and which recipes count
             book["made_count"] = dinnerlog.made_by_book([book_id]).get(book_id, 0)
             for r in book["recipes"]:
@@ -1290,6 +1293,7 @@ def create_book():
     rec.created("book", bid)
     rec.finish()
     con.commit()
+    prices.check_after_save(con, bid, None)  # a new wanted book with a target: look on eBay now (never fails the save)
     return get_book(bid, private=True), 201
 
 
@@ -1309,6 +1313,7 @@ def update_book(book_id):
         return make_err(409, f"Another book already has that ISBN: {dup['title']}", book_id=dup["id"])
     rec = changes.Recorder(con)
     rec.book(book_id)
+    watch_before = prices.watch_key(con, book_id)
     if vals:
         sets = ",".join(f"{k}=?" for k in vals)
         con.execute(f"UPDATE books SET {sets}, updated_at=CURRENT_TIMESTAMP WHERE id=?", [*vals.values(), book_id])
@@ -1319,8 +1324,11 @@ def update_book(book_id):
                                               "WHERE bt.book_id=?", (book_id,))]
         set_people(con, book_id, data.get("authors", cur_auth), data.get("tags", cur_tags))
     reindex_book(con, book_id)
+    prices.drop_stale_offer(con, book_id, watch_before)  # derived data, not recorded: part of this save all the same
     rec.finish()
     con.commit()
+    # After the commit, in its own transaction: a few seconds of eBay is not part of the recorded change
+    prices.check_after_save(con, book_id, watch_before)
     if data.get("cover_url"):  # covers aren't in the change history: their files aren't kept
         try:
             save_cover_from_url(book_id, data["cover_url"])
@@ -1914,6 +1922,7 @@ else:
     import mcp  # noqa: E402,F401 — features and the MCP server
     import wishlist  # noqa: E402,F401 — wish list link
     import wanted  # noqa: E402 — books we want to buy (status 'wanted')
+    import prices  # noqa: E402 — the eBay price watch for wanted books
     import eyb  # noqa: E402,F401 — Eat Your Books import
     import ingredients  # noqa: E402,F401 — ingredient tags
     import photos  # noqa: E402,F401 — photos of dishes cooked from the books

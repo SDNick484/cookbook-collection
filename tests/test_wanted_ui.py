@@ -231,3 +231,89 @@ def test_target_does_not_appear_on_an_owned_book_form(server, phone):
     con.close()
     assert tuple(row) == (None, 0)
     assert_clean(pg)
+
+
+def put_offer(bid, total, item=None, shipping=0, url="https://www.ebay.com/itm/123", title="A Listing", found=True):
+    con = A.connect()
+    if found:
+        con.execute("INSERT OR REPLACE INTO want_offers (book_id, item_id, listing_title, url, item_cents, shipping_cents, "
+                    "total_cents, condition, ships_from, source, checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (bid, f"v1|{bid}|0", title, url, item if item is not None else total - shipping, shipping, total,
+                     "Very Good", "ZIP 937**", "title", "2026-12-05T04:10:00Z"))
+    else:
+        con.execute("INSERT OR REPLACE INTO want_offers (book_id, checked_at) VALUES (?, ?)", (bid, "2026-12-05T04:10:00Z"))
+    con.commit()
+    con.close()
+
+
+@pytest.mark.parametrize("width", [412, 360])
+def test_price_box_listing_states_and_deals_first(server, browser, monkeypatch, width):
+    import prices
+    monkeypatch.setattr(prices, "EBAY_CLIENT_ID", "id")
+    monkeypatch.setattr(prices, "EBAY_CLIENT_SECRET", "secret")
+    pg = browser.new_page(viewport={"width": width, "height": 900})
+    pg.set_default_timeout(8000)
+    pg.add_init_script(WATCH)
+    pg.errors, pg.console = [], []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("console", lambda m: pg.console.append(m.text) if m.type in ("error", "warning") else None)
+    tag = f"W{width}"
+    deal = add_wanted(f"{tag} Deal Book", release_date="2001-01", target_cents=2000, want_priority=3)
+    big = add_wanted(f"{tag} Big Deal Book", release_date="2001-01", target_cents=3000, want_priority=3)
+    above = add_wanted(f"{tag} Above Book", release_date="2001-01", target_cents=2000, want_priority=1)
+    none = add_wanted(f"{tag} Nothing Book", release_date="2001-01", target_cents=2000, want_priority=1)
+    odd = add_wanted(f"{tag} Odd Link Book", release_date="2001-01", target_cents=2000, want_priority=2)
+    put_offer(deal, 1845, item=1450, shipping=395, title="Salt Fat Acid Heat by Samin Nosrat Hardcover 2017 " * 2)
+    put_offer(big, 1500)
+    put_offer(above, 2610, item=2610, shipping=0)
+    put_offer(none, None, found=False)
+    put_offer(odd, 2500, url="https://example.com/itm/1")
+    try:
+        pg.goto(f"{server}/admin#/wanted")
+        pg.locator("#wanted-out .wtitle", has_text=f"{tag} Deal Book").wait_for()
+        assert pg.inner_text("#wanted-prices").startswith("Prices from eBay, checked ")
+        box = pg.locator("#wanted-out li", has_text=f"{tag} Deal Book").first.locator(".pbox")
+        assert box.get_attribute("data-state") == "deal"
+        text = box.inner_text()
+        assert text.startswith("$18.45 with shipping · at or under your $20.00")
+        assert "“Salt Fat Acid Heat by Samin Nosrat" in text and "· Very Good" in text
+        assert "$14.50 + $3.95 shipping · ships from ZIP 937**" in text
+        link = box.locator("a.plink")
+        assert link.inner_text() == "View on eBay ›" and link.get_attribute("target") == "_blank"
+        assert link.get_attribute("rel") == "noopener noreferrer"
+        assert link.bounding_box()["height"] >= 44
+        ab = pg.locator("#wanted-out li", has_text=f"{tag} Above Book").locator(".pbox")
+        assert ab.get_attribute("data-state") == "above"
+        assert ab.inner_text().startswith("$26.10 with shipping · target $20.00")
+        assert "$26.10, free shipping" in ab.inner_text()
+        nb = pg.locator("#wanted-out li", has_text=f"{tag} Nothing Book").locator(".pbox")
+        assert nb.get_attribute("data-state") == "notfound" and nb.inner_text() == "No listings found · target $20.00"
+        ob = pg.locator("#wanted-out li", has_text=f"{tag} Odd Link Book").locator(".pbox")
+        assert ob.get_attribute("data-state") == "above" and ob.locator("a").count() == 0  # not eBay: no link
+        assert no_sideways_scroll(pg)
+
+        pg.select_option("#wanted-sort", "deals")
+        titles = [t for t in pg.locator("#wanted-out .wtitle").all_inner_texts() if t.startswith(tag)]
+        assert titles[:2] == [f"{tag} Big Deal Book", f"{tag} Deal Book"]  # $15 under, then $1.55 under
+        assert set(titles[2:]) == {f"{tag} Above Book", f"{tag} Nothing Book", f"{tag} Odd Link Book"}
+
+        pg.click(f"#wanted-out a:has-text('{tag} Deal Book')")
+        detail = pg.locator(".book dd .pbox")
+        detail.wait_for()
+        assert detail.get_attribute("data-state") == "deal" and "View on eBay ›" in detail.inner_text()
+        assert no_sideways_scroll(pg)
+        assert_clean(pg)
+    finally:
+        pg.close()
+        con = A.connect()
+        con.execute("DELETE FROM books WHERE title LIKE ?", (f"{tag} %",))
+        con.commit()
+        con.close()
+
+
+def test_no_prices_line_without_ebay(server, phone):
+    phone.goto(f"{server}/admin#/wanted")
+    phone.locator("#wanted-list").wait_for()
+    phone.wait_for_load_state("networkidle")
+    assert not phone.is_visible("#wanted-prices")
+    assert_clean(phone)

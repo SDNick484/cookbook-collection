@@ -1,0 +1,1874 @@
+{
+ "status": 200,
+ "headers": {
+  "Content-Type": "application/json"
+ },
+ "request": {
+  "params": {
+   "q": "Salt, Fat, Acid, Heat Nosrat",
+   "category_ids": "267",
+   "filter": "buyingOptions:{FIXED_PRICE},itemLocationCountry:US",
+   "sort": "price",
+   "limit": "100"
+  },
+  "X-EBAY-C-ENDUSERCTX": "contextualLocation=country%3DUS%2Czip%3D10001"
+ },
+ "body": {
+  "total": 42,
+  "limit": 100,
+  "offset": 0,
+  "itemSummaries": [
+   {
+    "itemId": "v1|254914117781|0",
+    "title": "MONEY MAGAZINE APRIL 2019 CHEF SAMIN NOSRAT SALT FAT ACID HEAT PLACES TO TRAVEL",
+    "leafCategoryIds": [
+     "280"
+    ],
+    "categories": [
+     {
+      "categoryId": "280",
+      "categoryName": "Magazines"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "12.95",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/254914117781?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item3b5a10c095:g:ehMAAOSwFdJgWkxB",
+    "itemLocation": {
+     "postalCode": "275**",
+     "country": "US"
+    },
+    "legacyItemId": "254914117781",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2021-03-23T20:15:11.000Z"
+   },
+   {
+    "itemId": "v1|820427645938|0",
+    "title": "Salt, Fat, Acid, Heat Postcards by Nosrat, Samin",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "15.28",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/820427645938?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itembf054c63f2:g:Vh0AAOSwl7lf~6NZ",
+    "itemLocation": {
+     "postalCode": "152**",
+     "country": "US"
+    },
+    "legacyItemId": "820427645938",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-02T20:04:35.000Z"
+   },
+   {
+    "itemId": "v1|305827700937|0",
+    "title": "Salt, Fat, Acid, Heat Postcards by Nosrat, Samin [Cards]",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "17.53",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/305827700937?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item4734c060c9:g:iO4AAOSw3xBnBdB8",
+    "itemLocation": {
+     "postalCode": "601**",
+     "country": "US"
+    },
+    "legacyItemId": "305827700937",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2024-10-09T00:33:17.000Z"
+   },
+   {
+    "itemId": "v1|177398649665|0",
+    "title": "Salt Fat Acid Heat Postcards Box Set (50) by Samin Nosrat & Wendy MacNaughton NE",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "12.95",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.13",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/177398649665?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item294dc89341:g:6FAAAeSwN3Jovz4S",
+    "itemLocation": {
+     "postalCode": "220**",
+     "country": "US"
+    },
+    "legacyItemId": "177398649665",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-09-08T20:44:24.000Z"
+   },
+   {
+    "itemId": "v1|920072938932|0",
+    "title": "Samin Nosrat Wendy MacNaughton Salt, Fat, Acid, Heat Postcards (Cards)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "21.24",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/920072938932?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemd6389ee5b4:g:TqEAAeSw6k5q3cpT",
+    "itemLocation": {
+     "postalCode": "410**",
+     "country": "US"
+    },
+    "legacyItemId": "920072938932",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-25T09:13:19.000Z"
+   },
+   {
+    "itemId": "v1|398432345665|0",
+    "title": "Salt, Fat, Acid, Heat: A Collection of 20 Prints by Samin Nosrat (English) Print",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "21.52",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/398432345665?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5cc46b1e41:g:tiMAAeSwdd1rCHid",
+    "itemLocation": {
+     "postalCode": "450**",
+     "country": "US"
+    },
+    "legacyItemId": "398432345665",
+    "epid": "19038564385",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-09-26T00:03:29.000Z"
+   },
+   {
+    "itemId": "v1|900037106868|0",
+    "title": "Samin Nosrat Salt, Fat, Acid, Heat (Other printed item)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "22.36",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/900037106868?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemd18e645cb4:g:lSAAAeSwlFtq3IjG",
+    "itemLocation": {
+     "postalCode": "410**",
+     "country": "US"
+    },
+    "legacyItemId": "900037106868",
+    "epid": "19038564385",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-24T10:29:26.000Z"
+   },
+   {
+    "itemId": "v1|237221731492|0",
+    "title": "Salt Fat Acid Heat Samin Nosrat Hardcover Culinary Cookbook 100 Recipes 2017 New",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "23.99",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/237221731492?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item373b845ca4:g:duMAAeSwp5NrD86n",
+    "itemLocation": {
+     "postalCode": "066**",
+     "country": "US"
+    },
+    "legacyItemId": "237221731492",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-02T15:30:01.000Z"
+   },
+   {
+    "itemId": "v1|287403780578|0",
+    "title": "Salt, Fat, Acid, Heat: A Collection of 20 Prints by Samin Nosrat (English) Print",
+    "leafCategoryIds": [
+     "1105"
+    ],
+    "categories": [
+     {
+      "categoryId": "1105",
+      "categoryName": "Textbooks"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     },
+     {
+      "categoryId": "184644",
+      "categoryName": "Textbooks, Education & Reference"
+     }
+    ],
+    "price": {
+     "value": "18.99",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.13",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/287403780578?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item42ea99a9e2:g:l-AAAeSwq1dqNC4f",
+    "itemLocation": {
+     "postalCode": "843**",
+     "country": "US"
+    },
+    "legacyItemId": "287403780578",
+    "epid": "19038564385",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-06-18T17:43:36.000Z"
+   },
+   {
+    "itemId": "v1|920099639123|0",
+    "title": "Salt Fat Acid Heat Four-Notebook Set Samin Nosrat Cooking Journal Stationery",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "26.09",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/920099639123?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemd63a364f53:g:sCgAAeSw7d9q6X6W",
+    "itemLocation": {
+     "postalCode": "286**",
+     "country": "US"
+    },
+    "legacyItemId": "920099639123",
+    "epid": "13038534175",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-03T06:25:28.000Z"
+   },
+   {
+    "itemId": "v1|287519340291|0",
+    "title": "Salt Fat Acid Heat Samin Nosrat 2017 Hardcover Mastering Elements Cooking",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "19.99",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "6.60",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/287519340291?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item42f17cf703:g:dm0AAeSwdUJqe4wP",
+    "itemLocation": {
+     "postalCode": "945**",
+     "country": "US"
+    },
+    "legacyItemId": "287519340291",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-11T20:58:27.000Z"
+   },
+   {
+    "itemId": "v1|398208869420|0",
+    "title": "Salt Fat Acid Heat Cookbook Samin Nosrat Hardcover Excellent Condition",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "22.00",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.86",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/398208869420?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5cb719242c:g:48MAAeSw6PpqYqmA",
+    "itemLocation": {
+     "postalCode": "802**",
+     "country": "US"
+    },
+    "legacyItemId": "398208869420",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-23T23:53:40.000Z"
+   },
+   {
+    "itemId": "v1|147033869234|0",
+    "title": "20 Prints 8x10” Illustrations Salt Fat Acid Heat By Samin Nosrat W MacNaughton",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "20.00",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "9.12",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/147033869234?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item223be6cbb2:g:vJIAAeSwe4xpQLsx",
+    "itemLocation": {
+     "postalCode": "302**",
+     "country": "US"
+    },
+    "legacyItemId": "147033869234",
+    "epid": "19038564385",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-12-16T01:55:52.000Z"
+   },
+   {
+    "itemId": "v1|168684936095|0",
+    "title": "Salt, Fat, Acid, Heat by Samin Nosrat Hardcover Illustrated Cookbook",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "17.98",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "11.30",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/168684936095?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item274667db9f:g:ZhkAAeSwT~dqpjzi",
+    "itemLocation": {
+     "postalCode": "945**",
+     "country": "US"
+    },
+    "legacyItemId": "168684936095",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-09-13T06:04:28.000Z"
+   },
+   {
+    "itemId": "v1|366425187062|0",
+    "title": "Salt Fat Acid Heat Samin Nosrat Illustrated Hardcover Book Excellent Cookbook",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "30.00",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/366425187062?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5550a4a2f6:g:r2YAAeSw7ztqD4cU",
+    "itemLocation": {
+     "postalCode": "921**",
+     "country": "US"
+    },
+    "legacyItemId": "366425187062",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-05-21T22:29:25.000Z"
+   },
+   {
+    "itemId": "v1|880080073053|0",
+    "title": "Salt Fat Acid Heat by Samin Nosrat Hardcover Illustrated Cookbook",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "26.50",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.13",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/880080073053?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemcce8dc315d:g:15oAAeSw585q6lqE",
+    "itemLocation": {
+     "postalCode": "786**",
+     "country": "US"
+    },
+    "legacyItemId": "880080073053",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-03T22:05:21.000Z"
+   },
+   {
+    "itemId": "v1|398178042291|0",
+    "title": "Salt Fat Acid Heat Elements of Good Cooking by Samin Nosrat Hardback",
+    "leafCategoryIds": [
+     "29223"
+    ],
+    "categories": [
+     {
+      "categoryId": "29223",
+      "categoryName": "Antiquarian & Collectible"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "24.50",
+     "currency": "USD"
+    },
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "7.34",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/398178042291?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5cb542c1b3:g:CzgAAeSw7EhqVp9U",
+    "itemLocation": {
+     "postalCode": "351**",
+     "country": "US"
+    },
+    "legacyItemId": "398178042291",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-15T19:32:31.000Z"
+   },
+   {
+    "itemId": "v1|365920263217|0",
+    "title": "Salt, Fat, Acid, Heat Postcards, Stationery by Nosrat, Samin; Macnaughton, We...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "32.72",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/365920263217?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item55328c1c31:g:Vh0AAOSwl7lf~6NZ",
+    "itemLocation": {
+     "postalCode": "207**",
+     "country": "US"
+    },
+    "legacyItemId": "365920263217",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-10-13T20:46:39.000Z"
+   },
+   {
+    "itemId": "v1|168552337151|0",
+    "title": "Samin Nosrat Salt, Fat, Acid, Heat Hardcover Illustrated Cookbook (2017)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "30.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.13",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/168552337151?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item273e808eff:g:8M0AAeSw8OVqX2xg",
+    "itemLocation": {
+     "postalCode": "605**",
+     "country": "US"
+    },
+    "legacyItemId": "168552337151",
+    "epid": "9068271696",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-21T12:58:21.000Z"
+   },
+   {
+    "itemId": "v1|327438580924|0",
+    "title": "Salt Fat Acid Heat by Samin Nosrat (2017, Illustrated Hardcover)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "30.50",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "5.13",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/327438580924?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item4c3cdc3cbc:g:im4AAeSw1FBq6sbI",
+    "itemLocation": {
+     "postalCode": "981**",
+     "country": "US"
+    },
+    "legacyItemId": "327438580924",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-04T05:47:22.000Z"
+   },
+   {
+    "itemId": "v1|147405151631|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking by Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "28.99",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "6.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/147405151631?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item2252081d8f:g:rykAAeSwWQhqHX1x",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "147405151631",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-06-29T16:09:48.000Z"
+   },
+   {
+    "itemId": "v1|398080476150|0",
+    "title": "Heat Salt, Fat, Acid: Mastering the Elements of Good Cooking by Samin Nosrat (En",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "39.66",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/398080476150?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5caf7203f6:g:~ewAAeSwXXZq6SsU",
+    "itemLocation": {
+     "postalCode": "450**",
+     "country": "US"
+    },
+    "legacyItemId": "398080476150",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-06-18T18:03:23.000Z"
+   },
+   {
+    "itemId": "v1|188882432504|0",
+    "title": "SALT FAT ACID HEAT Samin Nosrat 2017 HC First Edition Cookbook",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "40.00",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/188882432504?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item2bfa4531f8:g:UJkAAeSwZsBqlIRu",
+    "itemLocation": {
+     "postalCode": "980**",
+     "country": "US"
+    },
+    "legacyItemId": "188882432504",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-09-04T00:52:31.000Z"
+   },
+   {
+    "itemId": "v1|336390969092|0",
+    "title": "Salt, Fat, Acid, Heat by Samin Nosrat (2017, Hardcover)",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "33.95",
+     "currency": "USD"
+    },
+    "condition": "Like New",
+    "conditionId": "2750",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "6.20",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/336390969092?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item4e5276d704:g:-WkAAeSw8nNpaPzE",
+    "itemLocation": {
+     "postalCode": "199**",
+     "country": "US"
+    },
+    "legacyItemId": "336390969092",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-01-15T14:44:44.000Z"
+   },
+   {
+    "itemId": "v1|900117289839|0",
+    "title": "Samin Nosrat Heat Salt, Fat, Acid (Hardback)",
+    "leafCategoryIds": [
+     "1105"
+    ],
+    "categories": [
+     {
+      "categoryId": "1105",
+      "categoryName": "Textbooks"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     },
+     {
+      "categoryId": "184644",
+      "categoryName": "Textbooks, Education & Reference"
+     }
+    ],
+    "price": {
+     "value": "42.52",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/900117289839?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemd1932bdb6f:g:veEAAeSwmuZrBVZV",
+    "itemLocation": {
+     "postalCode": "410**",
+     "country": "US"
+    },
+    "legacyItemId": "900117289839",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-24T09:18:03.000Z"
+   },
+   {
+    "itemId": "v1|366515861521|0",
+    "title": "Salt Fat Acid Heat - by Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "38.95",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "3.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/366515861521?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item55560c3811:g:DWQAAeSwJY1qRVM3",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "366515861521",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-01T17:44:44.000Z"
+   },
+   {
+    "itemId": "v1|389836252115|0",
+    "title": "Salt Fat Acid Heat, By Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "43.69",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/389836252115?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5ac40d23d3:g:ZGYAAeSwwP5pzoCn",
+    "itemLocation": {
+     "postalCode": "028**",
+     "country": "US"
+    },
+    "legacyItemId": "389836252115",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-04-02T14:55:09.000Z"
+   },
+   {
+    "itemId": "v1|282819403260|0",
+    "title": "Heat Salt, Fat, Acid by Samin Nosrat: New",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "43.79",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/282819403260?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item41d9599dfc:g:JmMAAOSw5exle1-Z",
+    "itemLocation": {
+     "postalCode": "894**",
+     "country": "US"
+    },
+    "legacyItemId": "282819403260",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2018-01-22T23:29:57.000Z"
+   },
+   {
+    "itemId": "v1|294297666608|0",
+    "title": "SALT FAT ACID HEAT   Nosrat New Hardcover",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "35.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.81",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/294297666608?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item4485820430:g:bG8AAOSwH75fIa1r",
+    "itemLocation": {
+     "postalCode": "981**",
+     "country": "US"
+    },
+    "legacyItemId": "294297666608",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2021-07-26T13:41:18.000Z"
+   },
+   {
+    "itemId": "v1|398128886721|0",
+    "title": "Salt Fat Acid Heat - by Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "39.95",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "3.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/398128886721?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5cb254b3c1:g:uy4AAeSwdTRqRVAg",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "398128886721",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-01T17:32:40.000Z"
+   },
+   {
+    "itemId": "v1|366858171318|0",
+    "title": "Salt, Fat, Acid, Heat Postcards, Stationery by Nosrat, Samin; Macnaughton, We...",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "44.37",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/366858171318?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item556a7373b6:g:Vh0AAOSwl7lf~6NZ",
+    "itemLocation": {
+     "postalCode": "207**",
+     "country": "US"
+    },
+    "legacyItemId": "366858171318",
+    "epid": "25038649139",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-04T03:15:54.000Z"
+   },
+   {
+    "itemId": "v1|168903693200|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking by Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "44.45",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/168903693200?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item275371d390:g:0jcAAeSw0AZrEkpL",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "168903693200",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-12-04T05:06:15.000Z"
+   },
+   {
+    "itemId": "v1|227632745022|0",
+    "title": "Salt Fat Acid Heat Mastering the Elements of Good Cooking Samin Nosrat 2017 Hard",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "39.89",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "4.62",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/227632745022?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item34fff80a3e:g:72UAAOSwSXpn3221",
+    "itemLocation": {
+     "postalCode": "441**",
+     "country": "US"
+    },
+    "legacyItemId": "227632745022",
+    "epid": "5029212058",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-26T04:04:44.000Z"
+   },
+   {
+    "itemId": "v1|128051096841|0",
+    "title": "Salt, Fat, Acid, Heat Samin Nosrat Hardcover Cookbook Illustrated Cooking #B1-3",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "38.00",
+     "currency": "USD"
+    },
+    "condition": "Very Good",
+    "conditionId": "4000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "8.08",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/128051096841?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item1dd070ad09:g:58cAAeSwc8Fqk0n5",
+    "itemLocation": {
+     "postalCode": "112**",
+     "country": "US"
+    },
+    "legacyItemId": "128051096841",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-08-29T21:08:29.000Z"
+   },
+   {
+    "itemId": "v1|227613021632|0",
+    "title": "Salt Fat Acid Heat - Samin Nosrat, Simon and Schuster, Hardcover",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "55.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/227613021632?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item34fecb15c0:g:sNEAAeSwFk9q92Eh",
+    "itemLocation": {
+     "postalCode": "013**",
+     "country": "US"
+    },
+    "legacyItemId": "227613021632",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-11-13T19:12:28.000Z"
+   },
+   {
+    "itemId": "v1|800847922566|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking by Samin Nosrat (E",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "56.82",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/800847922566?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemba76418586:g:xUYAAeSwRGNrA3kh",
+    "itemLocation": {
+     "postalCode": "450**",
+     "country": "US"
+    },
+    "legacyItemId": "800847922566",
+    "epid": "13027177299",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-10-28T12:02:27.000Z"
+   },
+   {
+    "itemId": "v1|285607658281|0",
+    "title": "Salt, Fat, Acid, Heat: Mastering the Elements of Good Cooking by Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "57.38",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/285607658281?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item427f8b0329:g:3WsAAOSwWk9hE6V~",
+    "itemLocation": {
+     "postalCode": "894**",
+     "country": "US"
+    },
+    "legacyItemId": "285607658281",
+    "epid": "13027177299",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2023-12-14T20:32:24.000Z"
+   },
+   {
+    "itemId": "v1|800869024185|0",
+    "title": "Heat Salt, Fat, Acid: Mastering the Elements of Good Cooking by Samin Nosrat (En",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books, Comics & Magazines"
+     }
+    ],
+    "price": {
+     "value": "67.51",
+     "currency": "USD",
+     "convertedFromValue": "51.98",
+     "convertedFromCurrency": "GBP"
+    },
+    "condition": "New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD",
+       "convertedFromValue": "0.00",
+       "convertedFromCurrency": "GBP"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/800869024185?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=itemba778381b9:g:luMAAeSwShpq6Slv",
+    "itemLocation": {
+     "postalCode": "450**",
+     "country": "US"
+    },
+    "legacyItemId": "800869024185",
+    "epid": "27082375336",
+    "listingMarketplaceId": "EBAY_GB",
+    "itemCreationDate": "2026-11-03T00:22:08.000Z"
+   },
+   {
+    "itemId": "v1|307056626638|0",
+    "title": "Samin Nosrat Salt, Fat, Acid, Heat Mastering Elements Cooking HC 2017",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "60.00",
+     "currency": "USD"
+    },
+    "condition": "Brand New",
+    "conditionId": "1000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "CALCULATED",
+      "shippingCost": {
+       "value": "10.70",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE",
+     "BEST_OFFER"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/307056626638?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item477e004bce:g:dB0AAeSw7dlqUpFD",
+    "itemLocation": {
+     "postalCode": "775**",
+     "country": "US"
+    },
+    "legacyItemId": "307056626638",
+    "epid": "9068271696",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-11T18:55:26.000Z"
+   },
+   {
+    "itemId": "v1|236909885033|0",
+    "title": "Salt Fat Acid Heat by Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "75.95",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "3.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/236909885033?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item3728edf669:g:7I4AAeSwnWRqRR0Q",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "236909885033",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-07-01T13:54:36.000Z"
+   },
+   {
+    "itemId": "v1|396920401650|0",
+    "title": "Salt fat acid heat 5 simple ingredients slow cooker and by Samin Nosrat",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "75.95",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "3.99",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/396920401650?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item5c6a4caef2:g:-3QAAeSwzkRojvn5",
+    "itemLocation": {
+     "country": "US"
+    },
+    "legacyItemId": "396920401650",
+    "epid": "10018292936",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2025-08-01T15:40:39.000Z"
+   },
+   {
+    "itemId": "v1|366329883660|0",
+    "title": "SALT FAT ACID HEAT (INTERNATIONAL EDITION) BY Samin Nosrat HARDCOVER **GOOD**",
+    "leafCategoryIds": [
+     "261186"
+    ],
+    "categories": [
+     {
+      "categoryId": "261186",
+      "categoryName": "Books"
+     },
+     {
+      "categoryId": "267",
+      "categoryName": "Books & Magazines"
+     }
+    ],
+    "price": {
+     "value": "122.08",
+     "currency": "USD"
+    },
+    "condition": "Good",
+    "conditionId": "5000",
+    "shippingOptions": [
+     {
+      "shippingCostType": "FIXED",
+      "shippingCost": {
+       "value": "0.00",
+       "currency": "USD"
+      }
+     }
+    ],
+    "buyingOptions": [
+     "FIXED_PRICE"
+    ],
+    "itemWebUrl": "https://www.ebay.com/itm/366329883660?_skw=Salt%2C+Fat%2C+Acid%2C+Heat+Nosrat&hash=item554af66c0c:g:mGQAAeSwqlJp0zXi",
+    "itemLocation": {
+     "postalCode": "728**",
+     "country": "US"
+    },
+    "legacyItemId": "366329883660",
+    "epid": "13027177299",
+    "listingMarketplaceId": "EBAY_US",
+    "itemCreationDate": "2026-04-06T04:23:06.000Z"
+   }
+  ]
+ }
+}

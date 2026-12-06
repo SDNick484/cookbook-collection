@@ -13,6 +13,7 @@ and an MCP server at `/mcp`. README.md is the user-facing guide; this file is ho
 | `mcp.py` | MCP server (`TOOLS`, `WRITE_TOOLS`, `handle_rpc`, `run_tool`, access levels, token handling and log redaction) and `/admin/api/features` |
 | `wishlist.py` | The family wish list link (adds a book to a person's list over localhost, remembers what was added) |
 | `wanted.py` | Wanted books (`status='wanted'`): the five want columns (`COLS`, `migrate`), `clean_fields` (write validation), `release_start`/`is_released`/`today`, the Wanted list and Bought it routes |
+| `prices.py` | The eBay price watch for wanted books (no routes): token (`ebay_token`, a per-worker cache), `ebay_search`, the filter (`Book`, `listing_matches`, `BLOCKLIST`, `BOOK_WORDS`), `best_offer`, the `want_offers` table, `check_book` (the one per-book check: the check on save and the nightly run both call it, and it returns the new offer), `watch_key`/`drop_stale_offer`/`check_after_save` (the save routes' hooks), `nightly` (`python3 -m prices --nightly`, run by `deploy/check-prices.sh`, the manifest's one `[[cron]]` job). The `EBAY_*` settings. Never logs the secret or `EBAY_SHIP_ZIP`; tests serve `tests/fixtures/ebay` through a fake `urllib.request.urlopen` |
 | `ask.py` | AI search: `POST /admin/api/ask`, `ask_log`, tool loop over `run_tool`, `show_results` hydration |
 | `ingredients.py` | Ingredient tags and search hints, CSV/zip import, `resolve()`, `ranked()` search ranking |
 | `eyb.py` | Eat Your Books import, merging garbled duplicate recipes |

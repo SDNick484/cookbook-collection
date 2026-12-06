@@ -264,7 +264,7 @@ def test_private_mcp_search_books_skips_wanted(c, monkeypatch):
 
 WANTED_KEYS = {"id", "uid", "title", "authors", "publisher", "isbn", "cover_url", "price_cents", "price_currency",
                "release_date", "released", "buy_url", "want_priority", "target_price", "exact_edition", "on_wish_lists",
-               "created_at"}
+               "created_at", "offer"}
 
 
 def a_location(c):
@@ -408,7 +408,7 @@ def test_list_wanted_is_private_and_compact(c, monkeypatch):
     assert r["error"]["code"] == -32602 and "Unknown tool" in r["error"]["message"]  # public: not offered
     res = mcp(c, "list_wanted", {}, token="t0k")["structuredContent"]
     b = next(x for x in res["books"] if x["title"] == "Mcp Listed")
-    assert set(b) == {"title", "authors", "price", "target", "release_date", "released", "priority"}
+    assert set(b) == {"title", "authors", "price", "target", "release_date", "released", "priority", "offer"}
     assert b["price"] == "€24.50" and b["released"] is False and b["priority"] == 1 and b["target"] is None
     assert res["total"] == q("SELECT count(*) FROM books WHERE status='wanted'")[0][0]
 

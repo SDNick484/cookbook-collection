@@ -153,7 +153,8 @@ editor when `LAN_EDIT=1`).
             "authors": ["A. Author"], "publisher": "Publisher", "isbn": "9780000000000",
             "cover_url": "/covers/212.jpg", "price_cents": 3500, "price_currency": "USD",
             "release_date": "2027-03", "released": false, "buy_url": "https://publisher.example/pasta",
-            "want_priority": 1, "on_wish_lists": ["Sam"], "created_at": "2026-11-12 09:30:00"}]}
+            "want_priority": 1, "target_price": 20.0, "exact_edition": true,
+            "on_wish_lists": ["Sam"], "created_at": "2026-11-12 09:30:00"}]}
 ```
 
 | Key | Meaning |
@@ -164,6 +165,8 @@ editor when `LAN_EDIT=1`).
 | `released` | The release date's first day is today or earlier, in the server's `TZ`; true when there's no date or it doesn't parse |
 | `buy_url` | Publisher or shop page. Written values are http(s) only; check the scheme before linking to it |
 | `want_priority` | 1 (most wanted) to 3, or null; the same scale as the wish list app's priority |
+| `target_price` | The most to pay for it, shipping included, in US dollars (a number with at most two decimals, over 0 and at most 999.99), or null when none is set. Independent of `price_currency`: a book listed in euros can still have a dollar target |
+| `exact_edition` | true when only listings for this book's own ISBN count toward the target; false otherwise (and always false for a book with no ISBN) |
 | `on_wish_lists` | Names of the wish lists Cookbooks has added the book to |
 
 Fields are only ever added. Renaming or removing one needs a version note here first.

@@ -412,6 +412,7 @@ async function bookView(id, focus) {
     if (b.price_cents != null) rows.push(["Price", esc(fmtPrice(b.price_cents, b.price_currency))]);
     if (b.release_date) rows.push([b.released ? "Released" : "Comes out", esc(fmtRelease(b.release_date))]);
     if (b.want_priority) rows.push(["Priority", PRIORITY[b.want_priority]]);
+    if (b.target_price != null) rows.push(["Price watch", priceBox(b)]);
     if (isHttp(b.buy_url)) rows.push(["Buy", `<a href="${esc(b.buy_url)}" target="_blank" rel="noopener noreferrer">Buy page ↗</a>`]);
   }
   const priv = ADMIN ? [
@@ -1304,12 +1305,15 @@ function readForm(form) {
   delete o.clear_review;
   if (!o.cover_url) delete o.cover_url;
   if (o.status !== "wanted") WANT_KEYS.forEach((k) => delete o[k]);
+  else o.exact_edition = fd.has("exact_edition");   // an unchecked box isn't in the form data; a disabled one never is
   return o;
 }
 function fillForm(form, r, { overwrite = false } = {}) {
   const set = (n, v) => { const el = form.elements[n]; if (el && v != null && v !== "" && (overwrite || !el.value)) el.value = v; };
+  const isbnBefore = form.elements.isbn && form.elements.isbn.value;
   set("title", r.title); set("subtitle", r.subtitle); set("publisher", r.publisher || (r.publishers || [])[0]);
   set("year", r.year); set("isbn", r.isbn || (r.isbns || [])[0]);
+  if (form.elements.isbn && form.elements.isbn.value !== isbnBefore) form.elements.isbn.dispatchEvent(new Event("input", { bubbles: true }));  // "This edition only" follows it
   if (r.authors && r.authors.length) set("authors", r.authors.join("; "));
   if (r.cover_url) { form.elements.cover_url.value = r.cover_url; showCoverChoice(r.cover_url); }
 }
@@ -1770,7 +1774,7 @@ async function dinnersPanel(b) {
 
 /* ---------- family wish list ---------- */
 /* ---------- wanted books (wanted.py): the list, its fields, and Bought it ---------- */
-const WANT_KEYS = ["price", "price_currency", "release_date", "buy_url", "want_priority"];
+const WANT_KEYS = ["price", "price_currency", "release_date", "buy_url", "want_priority", "target_price", "exact_edition"];
 const PRIORITY = { 1: "★★★ Most wanted", 2: "★★ Want", 3: "★ Maybe" };
 const isHttp = (u) => /^https?:\/\//i.test(u || "");   // imported data skips the server's check, so check again here
 // '2027' -> '2027-01-01', '2027-03' -> '2027-03-01'; null if it isn't a date (the server counts that as out now)
@@ -1798,12 +1802,24 @@ function wantFields(b) {
     <div class="row2"><label class="f">Release date <span class="small">(year, year-month or date)</span><input name="release_date" placeholder="2027-03" value="${esc(b.release_date)}"></label>
       <label class="f">Priority<select name="want_priority"><option value="">—</option>${[1, 2, 3].map((v) =>
         `<option value="${v}" ${b.want_priority === v ? "selected" : ""}>${PRIORITY[v]}</option>`).join("")}</select></label></div>
+    <label class="f">Target price, with shipping (US $)<input name="target_price" inputmode="decimal" placeholder="20.00" aria-describedby="target-hint" value="${b.target_price != null ? b.target_price.toFixed(2) : ""}">
+      <span class="small" id="target-hint">Leave blank to keep it on the list without watching eBay.</span></label>
+    <label class="chk edition"><input type="checkbox" name="exact_edition" aria-describedby="edition-hint" ${b.exact_edition ? "checked" : ""}> This edition only
+      <span class="small muted" id="edition-hint"></span></label>
     <label class="f">Buy link<input name="buy_url" type="url" inputmode="url" placeholder="https://publisher.example/book" value="${esc(b.buy_url)}"></label></fieldset>`;
 }
 // Show the want fields (and hide the shelf) while the status is "Want to buy". `box` is Add's "Don't own it yet".
 function wireWantFields(form, box) {
   const st = form.elements.status, wf = $("#want-fields", form), loc = $("#loc-pick", form);
   if (!st || !wf) return;
+  const ed = form.elements.exact_edition, isbn = form.elements.isbn, hint = $("#edition-hint", form);
+  const syncEdition = () => {   // "This edition only" is the ISBN, so it needs one (the server refuses it otherwise)
+    const v = isbn.value.trim();
+    if (!v) ed.checked = false;
+    ed.disabled = !v;
+    hint.textContent = v ? "Only listings for ISBN " + v : "Needs an ISBN";
+  };
+  if (ed && isbn && hint) { isbn.addEventListener("input", syncEdition); syncEdition(); }
   const sync = () => {
     const w = st.value === "wanted";
     wf.classList.toggle("hidden", !w);
@@ -1828,6 +1844,14 @@ function wantedSorted(books, by) {
   }[by];
   return [...books].sort((a, b) => key(a, b) || cmp(fold(a.title), fold(b.title)));
 }
+// The price watch box under a wanted book's details (list and detail page): one first line, one state per
+// data-state. Only the two states that need no eBay listing exist so far; a listing adds its own states.
+function priceBox(b) {
+  if (b.target_price == null) return "";
+  const target = esc(fmtPrice(Math.round(b.target_price * 100), "USD"));
+  if (!b.released) return `<div class="pbox" data-state="unreleased"><span class="pline">Target ${target} · watched from ${esc(fmtRelease(b.release_date))}</span></div>`;
+  return `<div class="pbox" data-state="unchecked"><span class="pline">Target ${target} · not checked yet</span></div>`;
+}
 function wantedCard(b) {
   const start = releaseStart(b.release_date);
   const sinceAdded = b.released && start && (b.created_at || "").slice(0, 10) < start;
@@ -1838,6 +1862,7 @@ function wantedCard(b) {
     <div><a class="wtitle" href="#/book/${b.id}">${esc(b.title)}</a>
       <div class="small muted">${esc([b.authors.join(", "), b.publisher].filter(Boolean).join(" · "))}</div>
       ${bits.length ? `<div class="small">${bits.join(" · ")}</div>` : ""}
+      ${priceBox(b)}
       ${sinceAdded ? `<div class="small new">Out since you added it</div>` : ""}
       ${b.on_wish_lists.length ? `<div class="small muted">On ${b.on_wish_lists.map((n) => esc(n) + "'s").join(", ")} wish list</div>` : ""}
       ${isHttp(b.buy_url) ? `<a class="buy small" href="${esc(b.buy_url)}" target="_blank" rel="noopener noreferrer">Buy page ↗</a>` : ""}</div></li>`;

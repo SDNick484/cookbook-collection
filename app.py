@@ -464,6 +464,7 @@ def book_dicts(rows, private):
         if private:
             d["want_count"] = counts.get(r["id"], (0, 0))[1]
             d["released"] = wanted.is_released(r["release_date"], today)  # the want fields: private only
+            d["target_price"] = None if r["target_cents"] is None else r["target_cents"] / 100  # US dollars
         out.append(d)
     return out
 
@@ -1206,7 +1207,8 @@ BOOK_FIELDS = ("title", "subtitle", "isbn", "publisher", "year", "cuisine", "for
                "visibility")  # not `location`: see migrate_locations
 
 
-def book_values(data):
+def book_values(data, stored_isbn=None):
+    """The books columns in `data`. `stored_isbn` is the ISBN the book has now (an update), for "this edition only"."""
     vals = {}
     for k in BOOK_FIELDS:
         if k not in data:
@@ -1241,8 +1243,9 @@ def book_values(data):
         vals[k] = v
     if vals.get("status") == "wanted":  # a book we don't own isn't on a shelf
         vals["location_id"] = None
-    try:  # price, release date, buy link, priority (wanted.py); only the keys sent
+    try:  # price, release date, buy link, priority, target, edition (wanted.py); only the keys sent
         vals.update(wanted.clean_fields(data))
+        wanted.check_edition(vals, stored_isbn)
     except ValueError as e:
         abort(make_err(400, str(e)))
     return vals
@@ -1294,11 +1297,11 @@ def create_book():
 @editor_required
 def update_book(book_id):
     con = db()
-    row = con.execute("SELECT kind FROM books WHERE id=?", (book_id,)).fetchone()
+    row = con.execute("SELECT kind, isbn FROM books WHERE id=?", (book_id,)).fetchone()
     if not row:
         abort(404)
     data = request.get_json(force=True)
-    vals = book_values(data)
+    vals = book_values(data, row["isbn"])
     if vals.get("location_id") is not None and row["kind"]:
         return make_err(400, "Only cookbooks go on a shelf")
     dup = isbn_conflict(vals.get("isbn"), exclude=book_id)

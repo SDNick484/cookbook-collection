@@ -1,4 +1,4 @@
-"""Cookbooks we want to buy: five columns on books, their validation, release dates, the Wanted list and Bought it.
+"""Cookbooks we want to buy: seven columns on books, their validation, release dates, the Wanted list and Bought it.
 
 A wanted book is an ordinary books row with status 'wanted'. It is a shopping list, not the collection:
 app.IN_COLLECTION keeps it out of PUBLIC_BOOKS, COOKBOOKS and the editor catalog, so only the Wanted screen shows
@@ -20,9 +20,16 @@ COLS = {
     "release_date":   "TEXT",   # 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD'
     "buy_url":        "TEXT",   # http(s) only
     "want_priority":  "INTEGER CHECK (want_priority IS NULL OR want_priority BETWEEN 1 AND 3)",
+    # Price watch (docs/superpowers/specs/2026-12-05-wanted-price-watch-design.md): a US dollar target, shipping
+    # included, and whether only the saved ISBN's listings count. Not a list price: price_cents stays that.
+    "target_cents":   "INTEGER CHECK (target_cents IS NULL OR target_cents > 0)",
+    "exact_edition":  "INTEGER NOT NULL DEFAULT 0",
 }
+UNSET = {"exact_edition": 0}  # what a column holds when nobody set it (None for the rest): changes.fingerprint
 
 PRICE_MAX_CENTS = 100_000_000  # 1,000,000.00
+TARGET_MAX_CENTS = 99_999      # 999.99
+TARGET_MSG = "Target price is a US dollar amount like 20 or 19.99, above 0 and at most 999.99"
 URL_MAX = 2000
 _PRICE = re.compile(r"\d+(\.\d{1,2})?")
 _DATE = re.compile(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?")
@@ -30,7 +37,7 @@ _URL = re.compile(r"https?://\S", re.I)
 
 
 def migrate(con):
-    """Additive only: five nullable columns on books. Safe on every start."""
+    """Additive only: nullable columns on books (and exact_edition, default 0). Safe on every start."""
     have = {r[1] for r in con.execute("PRAGMA table_info(books)")}
     for col, decl in COLS.items():
         if col not in have:
@@ -57,6 +64,34 @@ def _price_cents(v):
     if cents > PRICE_MAX_CENTS:
         raise ValueError("Price is a number like 35 or 24.50")
     return cents
+
+
+def _target_cents(v):
+    """A target in US dollars ('20', '19.99', '$20', 20, 19.99) as cents; ValueError unless 0.01 to 999.99."""
+    if isinstance(v, bool):
+        raise ValueError(TARGET_MSG)
+    s = str(v).strip()
+    if s[:1] == "$":
+        s = s[1:].strip()
+    if not _PRICE.fullmatch(s):  # digits and at most two decimals: no comma, other currency or exponent
+        raise ValueError(TARGET_MSG)
+    cents = int(Decimal(s) * 100)
+    if not 0 < cents <= TARGET_MAX_CENTS:
+        raise ValueError(TARGET_MSG)
+    return cents
+
+
+def _flag(v, what):
+    """A checkbox value as 0 or 1: true/false, 1/0, 'on'/'off', 'true'/'false'; empty or null is off."""
+    if _blank(v) or v is False:
+        return 0
+    if v is True or (isinstance(v, int) and v in (0, 1)):
+        return int(v)
+    if isinstance(v, str) and v.strip().lower() in ("1", "true", "on", "yes"):
+        return 1
+    if isinstance(v, str) and v.strip().lower() in ("0", "false", "off", "no"):
+        return 0
+    raise ValueError(f"{what} is on or off")
 
 
 def release_start(s):
@@ -126,7 +161,21 @@ def clean_fields(data):
             if isinstance(v, bool) or p not in (1, 2, 3) or str(v).strip() not in ("1", "2", "3"):
                 raise ValueError("Priority is 1, 2 or 3")
             out["want_priority"] = p
+    if "target_price" in data:  # left out: kept; empty or null: cleared
+        out["target_cents"] = None if _blank(data["target_price"]) else _target_cents(data["target_price"])
+    if "exact_edition" in data:
+        out["exact_edition"] = _flag(data["exact_edition"], "This edition only")
     return out
+
+
+def check_edition(vals, stored_isbn):
+    """'This edition only' means the ISBN, so it needs one: the ISBN the book has after this save (the one sent, else
+    the stored one). Taking the ISBN off turns the switch off. `vals` is book_values' dict; ValueError for the user."""
+    isbn = vals["isbn"] if "isbn" in vals else stored_isbn
+    if vals.get("exact_edition") and not isbn:
+        raise ValueError("“This edition only” needs an ISBN")
+    if "isbn" in vals and not isbn:
+        vals["exact_edition"] = 0
 
 
 # ---------- the Wanted list (editors only) ----------
@@ -144,6 +193,7 @@ def wanted_payload(rows):
             "price_cents": b["price_cents"], "price_currency": b["price_currency"],
             "release_date": b["release_date"], "released": is_released(b["release_date"], today_),
             "buy_url": b["buy_url"], "want_priority": b["want_priority"],
+            "target_price": b["target_price"], "exact_edition": bool(b["exact_edition"]),
             "on_wish_lists": [w["person_name"] for w in wishlist.wishes_for_book(b["id"])],
             "created_at": b["created_at"],
         })

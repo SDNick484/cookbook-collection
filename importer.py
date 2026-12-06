@@ -157,6 +157,12 @@ def _book_vals(src, cols, label, rep):
         vals["status"] = "owned"
     if "signed" in vals:
         vals["signed"] = 1 if vals["signed"] else 0
+    if "exact_edition" in vals:
+        vals["exact_edition"] = 1 if vals["exact_edition"] else 0
+    t = vals.get("target_cents")
+    if t is not None and not 0 < t <= 99_999:  # the column's CHECK would refuse it, and the price watch caps it
+        rep.warnings.append(f"{label}: target price {t / 100:g} is not 0.01 to 999.99, left empty")
+        vals["target_cents"] = None
     r = vals.get("rating")
     if r is not None and not (0 <= r <= 5 and (r * 2).is_integer()):
         rep.warnings.append(f"{label}: book rating {r} is not 0-5 in half stars, left empty")

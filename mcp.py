@@ -416,6 +416,16 @@ def wanted_order(books):
     return sorted(books, key=lambda b: (b["want_priority"] or 4, wanted.release_start(b["release_date"]) or far))
 
 
+def _offer_brief(o):
+    """The price watch's cheapest eBay listing, compact: null when never checked, total null when none was found."""
+    if not o:
+        return None
+    if not o["found"]:
+        return {"total": None, "meets_target": False}
+    return {"total": price_text(round(o["total_price"] * 100), "USD"), "meets_target": o["meets_target"],
+            "condition": o["condition"], "url": o["url"]}
+
+
 def t_list_wanted(a, private):
     import wanted
     rows = db().execute("SELECT b.* FROM books b WHERE b.status = 'wanted'").fetchall()
@@ -424,7 +434,7 @@ def t_list_wanted(a, private):
                        "price": price_text(b["price_cents"], b["price_currency"]),
                        "target": None if b["target_price"] is None else price_text(round(b["target_price"] * 100), "USD"),
                        "release_date": b["release_date"], "released": b["released"],
-                       "priority": b["want_priority"]} for b in books[:WANTED_MAX]],
+                       "priority": b["want_priority"], "offer": _offer_brief(b["offer"])} for b in books[:WANTED_MAX]],
             "total": len(books)}
 
 
@@ -486,7 +496,9 @@ TOOLS = [
      _S()),
     ("list_wanted", True, t_list_wanted,
      "Cookbooks we want to buy but don't own yet: title, authors, price, target (the most we'd pay with "
-     "shipping, if set), release date, whether it's out yet (released), and priority 1 (most wanted) to 3. Most "
+     "shipping, if set), release date, whether it's out yet (released), priority 1 (most wanted) to 3, and offer: the "
+     "cheapest matching eBay listing found for a book with a target (total with shipping, meets_target, condition, "
+     "url; total null when none was found; offer null when not checked). Most "
      "wanted first. These aren't part of the collection: never "
      f"suggest cooking from them. At most {WANTED_MAX}, of total.",
      _S()),

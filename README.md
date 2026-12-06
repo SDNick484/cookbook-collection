@@ -216,7 +216,7 @@ Keep a list of cookbooks you want to buy, both books already out and ones not re
 
 - **Add one:** on **Add**, tick **Don't own it yet**. ISBN lookup and the cover work as usual. The shelf picker gives way to price, currency, release date (`2027`, `2027-03` or `2027-03-17`), buy link and priority (1 = most wanted). On an existing book, set its status to **Want to buy** to get the same fields.
 - **See them:** the **Wanted** tab (editors only). They're grouped into **Coming soon** and **Out now**, sorted by priority, release date, price or when added, with a search box. "Out since you added it" flags a book that came out after you listed it. A release date's first day counts (`2027-03` is out on 1 March), in the server's `TZ`.
-- **Target price:** a wanted book can carry a target, the most you would pay for it with shipping, in US dollars (`20` or `19.99`, up to 999.99; leave it blank for none). It sits apart from the list price, and a book priced in euros can still have a dollar target. **This edition only** limits the target to the book's own ISBN, so it needs an ISBN (taking the ISBN off turns it off). The list and the book's page show a small box under a book with a target: "Target $20.00 · not checked yet", or "watched from <release date>" while the book is unreleased. Nothing checks prices yet: the eBay check comes next. Both settings are in the export and the Wanted API, and the private MCP's `list_wanted` shows the target.
+- **Target price:** a wanted book can carry a target, the most you would pay for it with shipping, in US dollars (`20` or `19.99`, up to 999.99; leave it blank for none). It sits apart from the list price, and a book priced in euros can still have a dollar target. **This edition only** limits the target to the book's own ISBN, so it needs an ISBN (taking the ISBN off turns it off). The list and the book's page show a small box under a book with a target: "Target $20.00 · not checked yet", or "watched from <release date>" while the book is unreleased. Once eBay is set up the box shows the cheapest matching listing (see [Watching eBay prices](#watching-ebay-prices)). Both settings are in the export and the Wanted API, and the private MCP's `list_wanted` shows the target and the listing.
 - **Hidden everywhere else:** wanted books never appear on the public catalog, public detail pages, recipe search, counts or the public MCP, nor on the editor catalog and its search. Only signed-in editors see the Wanted list.
 - **Bought it:** on a wanted book's page. It joins the catalog in place (same page, link and history), optionally straight onto a shelf. Its price and buy link are kept. Undo it under **More → Recent changes**.
 
@@ -230,6 +230,103 @@ If a companion wish list app is reachable at `WISHLIST_URL`, a wanted book's pag
 | `WISHLIST_PUBLIC_URL` | empty | The wish list app's address in a browser, e.g. `https://wishlist.example.com`. Shown as a link after **Bought it**; never called |
 
 `GET /admin/api/wanted` returns the list in a stable shape for a companion app to read: see [docs/seam.md](docs/seam.md).
+
+### Watching eBay prices
+A wanted book with a target price is looked up on eBay once a night, and right away when you save its target, its
+**This edition only** switch, its ISBN or its title. The Wanted list (and the book's page) shows the cheapest
+matching listing whether or not it meets the target: the total with shipping, the listing's title and condition, the
+price and shipping, where it ships from, and a **View on eBay ›** link. A listing at or under the target is
+highlighted, and **Deals first** sorts those to the top, the furthest under first. The other states read "No listings
+found · target $20.00" and "Target $20.00 · not checked yet". A book that is not out yet is not searched until its
+release date. Everything here is editor-only (and the Wanted API that the wish list app reads): the public catalog
+and the public MCP never carry a target or a listing.
+
+Only Buy It Now listings located in the US count, in US dollars, with a shipping cost eBay can quote. New and used
+copies both count; "For parts or not working" never does. "Ships from" is the first three digits of the seller's ZIP
+code ("ZIP 937**"), which is all eBay's search gives.
+
+**What is stored.** For each watched book, one listing's public details: the eBay item ID, its title, price, shipping
+cost, condition, item location (the ZIP prefix), listing URL, which search found it, and when it was checked. No
+seller username or any other eBay user data is stored, logged or returned. That is why the app is exempt from eBay's
+Marketplace Account Deletion notifications. The listings are derived data: they are not in the change history or
+the JSON export, and the nightly backup covers them with the rest of the database.
+
+**1. Get an eBay developer key.**
+
+1. Sign in at [developer.ebay.com](https://developer.ebay.com) with an eBay account and join the developer program
+   (free).
+2. Under **Application Keys**, create a keyset for **Production**. A sandbox keyset answers with made-up listings.
+3. eBay asks production keysets about **Marketplace Account Deletion** notifications. Choose the exemption: the app
+   does not store eBay user data (see above).
+4. Copy the keyset's **App ID (Client ID)** and **Cert ID (Client Secret)**. The Cert ID is a secret.
+
+The app uses only the client-credentials token (scope `https://api.ebay.com/oauth/api_scope`) and the Browse API's
+item search; no eBay user signs in. One keyset can serve several apps.
+
+**2. Settings.** As root on the server, fill in the three settings in `/etc/conf.d/cookbooks` (the installer adds
+them empty):
+
+```sh
+vim /etc/conf.d/cookbooks
+```
+
+```sh
+EBAY_CLIENT_ID="your-App-ID"
+EBAY_CLIENT_SECRET="your-Cert-ID"
+EBAY_SHIP_ZIP="10001"
+```
+
+| Setting | Default | |
+|---|---|---|
+| `EBAY_CLIENT_ID` | empty | The keyset's App ID. Either eBay setting empty turns the price watch off everywhere |
+| `EBAY_CLIENT_SECRET` | empty | The keyset's Cert ID. A secret: never logged or shown |
+| `EBAY_SHIP_ZIP` | empty | Your five-digit ZIP code, so eBay quotes shipping to you. Sent to eBay in a request header only; never logged or shown. Without it, listings whose shipping eBay works out from the buyer's address may have no cost and are left out |
+
+Then restart the app so the check on save sees them:
+
+```sh
+rc-service cookbooks restart
+```
+
+**3. The nightly check.** `/etc/periodic/daily/cookbooks-check-prices` runs `deploy/check-prices.sh` as the
+`cookbooks` user (ha-deploy installs it from `deploy/app.toml`; a plain install gets the installer's copy). It reads
+`/etc/conf.d/cookbooks` itself, does nothing while either eBay setting is empty, and otherwise checks every watched
+book, the oldest check first, with one token and a pause between searches. It drops the listing of any book that
+has left the Wanted list (bought, or its status changed) or lost its target, and appends one line to
+`/var/log/cookbooks.log`:
+
+```
+[2026-12-05T04:10:12] check-prices: 6 checked, 5 with a listing, 1 with none, 0 errors, 0 stale removed.
+```
+
+A book eBay could not answer adds a line with its id, the HTTP status and eBay's error id; the run goes on to the
+next book. A refused key, or eBay's daily quota being used up, ends the run early. The next night tries again, and
+a listing found before is kept until a check succeeds. A failed check on save never fails the save: it is one
+line in the same log. To run it now, as root:
+
+```sh
+/etc/periodic/daily/cookbooks-check-prices
+tail /var/log/cookbooks.log
+```
+
+**How a listing is matched.** Up to two searches per book, cheapest total first:
+
+1. **By ISBN** (eBay's `gtin`), when the book has one; an older ISBN-10 is searched as its ISBN-13. A product-code
+   match is that edition, so only the junk rules below apply.
+2. **By title and author** in eBay's Books category (267): the title without its subtitle and the first author's
+   surname ("Salt, Fat, Acid, Heat Nosrat"). Skipped when **This edition only** is on. A result counts only when its
+   title names the book on its own: "Salt, Fat, Acid, Heat: Mastering the Elements…" and "Samin Nosrat Salt Fat
+   Acid Heat Hardcover" are the book, "Salt Fat Acid Heat Workbook" and "Salt Fat Acid Heat Postcards" are not.
+   Words around it may be the author's names, the book's own subtitle, a year, or book words (`hardcover`,
+   `paperback`, `cookbook`, `edition`, `by`, a condition). The first author's surname must be in the listing's
+   title too: listings that leave it out are missed, which is the price of not alerting on the wrong book.
+
+Both searches drop summaries, study guides, workbooks, journals and notebooks, ebooks and audiobooks, dust jackets
+alone, lots and bundles, posters, postcards, prints and bookmarks (unless the word is in the book's own title),
+variation ("you pick") listings, "For parts or not working", prices not in US dollars, listings with no known
+shipping cost, and links that are not on `www.ebay.com`. The cheapest of the rest is shown; on a tie, the ISBN
+search's listing. Any edition counts unless **This edition only** is on, and the listing's title is always shown so
+you can tell.
 
 ## Dinner Log ⇄ Cookbook Collection
 - **Stable ids:** every book and recipe has a `uid` (32 hex characters) next to its numeric `id`. The number is a SQLite rowid and can be reused after a delete; the `uid` never is, so anything that remembers a book outside this database should store the `uid`. Both appear in `/api/books`, `/api/books/<id>`, `/api/recipes` and the exports, and `GET /api/books/by-uid/<uid>` returns the book (404 if it's gone). Databases from before this field get one for every row on the next start.

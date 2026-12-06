@@ -72,7 +72,10 @@ def test_manifest_names_the_tracked_init_script_and_build():
     assert m["init_scripts"] == {"cookbooks": "deploy/cookbooks.initd"}
     assert m["build"] == ["sh", "deploy/build.sh"] and (ROOT / "deploy" / "build.sh").is_file()
     assert m["data_dirs"] == ["/var/lib/cookbooks"]
-    assert "cron" not in m and "migrate" not in m  # the ops jobs are root's and stay the installer's
+    assert "migrate" not in m
+    # the ops jobs are root's and stay the installer's; the only cron job is the app's own price check
+    assert m["cron"] == [{"name": "check-prices", "period": "daily", "script": "deploy/check-prices.sh"}]
+    assert (ROOT / "deploy" / "check-prices.sh").stat().st_mode & 0o111
     for p in m["ignore_paths"]:
         assert (ROOT / p).exists(), p
         assert p not in release_files() and not p.startswith("deploy"), p  # never ignore what a release is made of

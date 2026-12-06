@@ -154,7 +154,12 @@ editor when `LAN_EDIT=1`).
             "cover_url": "/covers/212.jpg", "price_cents": 3500, "price_currency": "USD",
             "release_date": "2027-03", "released": false, "buy_url": "https://publisher.example/pasta",
             "want_priority": 1, "target_price": 20.0, "exact_edition": true,
-            "on_wish_lists": ["Sam"], "created_at": "2026-11-12 09:30:00"}]}
+            "offer": {"found": true, "listing_title": "Example Pasta Book by A. Author Hardcover 2027",
+                      "url": "https://www.ebay.com/itm/123456789012", "item_price": 14.5, "shipping_price": 3.95,
+                      "total_price": 18.45, "condition": "Very Good", "ships_from": "ZIP 937**", "match": "isbn",
+                      "checked_at": "2026-12-05T04:10:12Z", "meets_target": true},
+            "on_wish_lists": ["Sam"], "created_at": "2026-11-12 09:30:00"}],
+ "prices": {"configured": true, "checked_at": "2026-12-05T04:10:12Z"}}
 ```
 
 | Key | Meaning |
@@ -167,7 +172,11 @@ editor when `LAN_EDIT=1`).
 | `want_priority` | 1 (most wanted) to 3, or null; the same scale as the wish list app's priority |
 | `target_price` | The most to pay for it, shipping included, in US dollars (a number with at most two decimals, over 0 and at most 999.99), or null when none is set. Independent of `price_currency`: a book listed in euros can still have a dollar target |
 | `exact_edition` | true when only listings for this book's own ISBN count toward the target; false otherwise (and always false for a book with no ISBN) |
+| `offer` | The cheapest matching eBay listing the price watch found (README, "Watching eBay prices"), or null when the book has no target or has not been checked. `found` is false when a check found nothing; the listing fields are then null. `item_price`, `shipping_price` and `total_price` are US dollars (total = item + shipping). `url` is checked to be a `https://www.ebay.com/` page, but check it again before linking. `ships_from` is a ZIP prefix like `ZIP 937**`, or null. `match` is `isbn` or `title`: which search found it. `checked_at` is UTC, ISO 8601. `meets_target` is true when the total is at or under `target_price` |
 | `on_wish_lists` | Names of the wish lists Cookbooks has added the book to |
+
+Top level, beside `books`: `prices` says whether the eBay price watch is set up (`configured`) and when the newest
+check was (`checked_at`, UTC, or null). Neither the eBay keys nor the ZIP code they search with are ever returned.
 
 Fields are only ever added. Renaming or removing one needs a version note here first.
 

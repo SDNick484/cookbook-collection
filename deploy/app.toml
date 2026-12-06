@@ -17,8 +17,15 @@ build = ["sh", "deploy/build.sh"]
 # Changes to these alone don't change what runs, so they don't need a deploy.
 ignore_paths = [".github", "CLAUDE.md", "README.md", "docs", "installer", "requirements-dev.txt", "requirements-ui.txt", "ruff.toml", "tests"]
 
-# No migrate: the app creates and migrates its schema when it starts. No [[cron]]: the nightly
-# backup and the health check run as root and cover other apps on the server too, so they stay
-# the copies the installer puts in /etc/periodic.
+# No migrate: the app creates and migrates its schema when it starts. The nightly backup and the
+# health check run as root and cover other apps on the server too, so they stay the copies the
+# installer puts in /etc/periodic; the one cron job here is the app's own and runs as its user.
 [init_scripts]
 cookbooks = "deploy/cookbooks.initd"
+
+# The nightly eBay price check for wanted books (README, "Watching eBay prices"). Installed as
+# /etc/periodic/daily/cookbooks-check-prices; it does nothing until the eBay settings are filled in.
+[[cron]]
+name = "check-prices"
+period = "daily"
+script = "deploy/check-prices.sh"

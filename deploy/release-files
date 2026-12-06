@@ -10,6 +10,7 @@ scan.py
 mcp.py
 wishlist.py
 wanted.py
+prices.py
 eyb.py
 ingredients.py
 photos.py

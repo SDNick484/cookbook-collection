@@ -182,9 +182,11 @@ def check_edition(vals, stored_isbn):
 
 def wanted_payload(rows):
     """The Wanted list's books: a stable, uid-keyed shape (docs/seam.md). Fields are only ever added."""
+    import prices
     import wishlist
     today_ = today()
     out = []
+    offers = prices.offers_for(db(), [r["id"] for r in rows])
     for b in core.book_dicts(rows, private=True):
         out.append({
             "id": b["id"], "uid": b["uid"], "title": b["title"], "authors": b["authors"],
@@ -194,6 +196,7 @@ def wanted_payload(rows):
             "release_date": b["release_date"], "released": is_released(b["release_date"], today_),
             "buy_url": b["buy_url"], "want_priority": b["want_priority"],
             "target_price": b["target_price"], "exact_edition": bool(b["exact_edition"]),
+            "offer": prices.offer_out(offers.get(b["id"]), b["target_cents"]),
             "on_wish_lists": [w["person_name"] for w in wishlist.wishes_for_book(b["id"])],
             "created_at": b["created_at"],
         })
@@ -216,7 +219,9 @@ def list_wanted():
     for t in runs:
         sql += " AND instr(fold(b.title || ' ' || coalesce(b.subtitle, '')), ?) > 0"
         args.append(core.fold(t))
-    return jsonify(books=wanted_payload(db().execute(sql + " ORDER BY b.id", args).fetchall()))
+    import prices
+    return jsonify(books=wanted_payload(db().execute(sql + " ORDER BY b.id", args).fetchall()),
+                   prices=prices.prices_status(db()))
 
 
 @app.post("/admin/api/books/<int:book_id>/bought")

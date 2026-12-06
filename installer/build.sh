@@ -15,6 +15,7 @@ done < deploy/release-files
 cp -r README.md tests "$STAGE/cookbooks/"
 mkdir "$STAGE/cookbooks/deploy"
 cp deploy/cookbooks.initd "$STAGE/cookbooks/deploy/"   # the installer installs it as /etc/init.d/cookbooks
+cp -p deploy/check-prices.sh "$STAGE/cookbooks/deploy/"  # the nightly price check (deploy/app.toml's [[cron]])
 find "$STAGE" \( -name __pycache__ -o -name .pytest_cache \) -prune -exec rm -rf {} +
 # COMMIT is what /healthz reports as "commit": the SHA, then owner/name, the same two lines
 # ha-deploy writes into a release. Only a clean git checkout of this repo gets one: a build

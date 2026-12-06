@@ -1,7 +1,9 @@
 """The eBay price watch for wanted cookbooks (docs/superpowers/specs/2026-12-05-wanted-price-watch-design.md §4, §6):
 an application token, one or two Browse searches per watched book (its ISBN, then its title and author in Books),
 the filter that keeps real copies of the book, and the cheapest total with shipping. No routes: the book save routes
-(app.py) and the nightly job (`python3 -m prices --nightly`, run by deploy/check-prices.sh) call check_book().
+(app.py) and the nightly job (`python3 -m prices --nightly`, run by deploy/check-prices.sh) call check_book(), which
+also tells Home Assistant once per deal (spec §5) through HA_PRICE_WEBHOOK_URL: a secret, so it is never logged (a
+failure names the host and the kind of failure), never returned and never put in a payload.
 
 Ported from Matinee's prices.py: the token, the HTTP and its errors, money and the logging rules are the same; the
 searches and the filter are for books.
@@ -16,6 +18,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -35,6 +38,9 @@ import wanted
 EBAY_CLIENT_ID = os.environ.get("EBAY_CLIENT_ID", "").strip()
 EBAY_CLIENT_SECRET = os.environ.get("EBAY_CLIENT_SECRET", "").strip()
 EBAY_SHIP_ZIP = os.environ.get("EBAY_SHIP_ZIP", "").strip()   # personal: only ever sent to eBay, in a header
+
+HA_PRICE_WEBHOOK_URL = os.environ.get("HA_PRICE_WEBHOOK_URL", "").strip()  # a secret: the host is the most that is logged
+HA_PRICE_TIMEOUT = 5         # seconds to wait for Home Assistant's answer to a price drop
 
 EBAY_TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
 EBAY_SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
@@ -341,13 +347,20 @@ OFFER_FIELDS = ("item_id", "listing_title", "url", "item_cents", "shipping_cents
 
 
 def migrate(con):
-    """One row per watched book: its cheapest matching listing, or a row of nulls when a check found nothing.
-    Derived data: not in the change history, the exports or the importer. Safe on every start."""
+    """One row per watched book: its cheapest matching listing, or a row of nulls when a check found nothing; and
+    want_notified, the listings announced. Derived data: not in the change history, the exports or the importer. Safe
+    on every start."""
     con.execute("""CREATE TABLE IF NOT EXISTS want_offers (
         book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
         item_id TEXT, listing_title TEXT, url TEXT, item_cents INTEGER, shipping_cents INTEGER, total_cents INTEGER,
         condition TEXT, ships_from TEXT, source TEXT CHECK (source IS NULL OR source IN ('isbn', 'title')),
         checked_at TEXT NOT NULL)""")
+    # Every listing announced to Home Assistant, with the lowest total sent (spec §5). It goes only when the book row
+    # does: leaving Wanted (Bought it, an undo of it) keeps it, so a mistaken Bought it never re-alerts (decision 14).
+    con.execute("""CREATE TABLE IF NOT EXISTS want_notified (
+        book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL, total_cents INTEGER NOT NULL CHECK (total_cents >= 0), notified_at TEXT NOT NULL,
+        PRIMARY KEY (book_id, item_id))""")
 
 
 def _dollars(cents):
@@ -435,7 +448,7 @@ def check_after_save(con, book_id, before):
     if status != "wanted" or target is None:
         return None
     try:
-        return check_book(con, book_id)
+        return check_book(con, book_id, background=True)
     except PriceError as e:
         con.rollback()
         core.app.logger.warning("Price watch: book %s not checked on save: %s", book_id, e.message)
@@ -445,13 +458,14 @@ def check_after_save(con, book_id, before):
     return None
 
 
-def check_book(con, book_id, token=None, pause=0):
+def check_book(con, book_id, token=None, pause=0, background=False):
     """Check one wanted book on eBay and store its cheapest matching listing (or that there was none). The single entry
-    point for the check on save and the nightly run, so the notification (PR 3) hooks in after it. Returns the API
-    `offer`, or None when the book is not watched (not wanted, no target, or not out yet; any stored listing is then
-    dropped). A PriceError leaves the stored row as it was. `pause` seconds are slept between the two searches.
-    Commits."""
-    b = con.execute("SELECT id, status, title, subtitle, isbn, exact_edition, target_cents, release_date "
+    point for the check on save and the nightly run. Returns the API `offer`, or None when the book is not watched
+    (not wanted, no target, or not out yet; any stored listing is then dropped). A PriceError leaves the stored row
+    as it was. `pause` seconds are slept between the two searches. A listing at or under the target is announced to
+    Home Assistant once per deal (notify_price_drop): waited for, or with `background` (a request) in a short daemon
+    thread. Commits."""
+    b = con.execute("SELECT id, uid, status, title, subtitle, isbn, exact_edition, target_cents, release_date "
                     "FROM books WHERE id=?", (book_id,)).fetchone()
     if b is None or b["status"] != "wanted" or b["target_cents"] is None \
             or not wanted.is_released(b["release_date"], wanted.today()):
@@ -480,7 +494,106 @@ def check_book(con, book_id, token=None, pause=0):
                 f"checked_at=excluded.checked_at",
                 (book_id, *(best[c] for c in OFFER_FIELDS), now_iso(), book_id))
     con.commit()
+    notify_price_drop(con, b, authors, best, background)
     return get_offer(con, book_id, b["target_cents"])
+
+
+# ----------------------------------------------------------------------------- the notification
+def _host(url):
+    try:
+        return urllib.parse.urlsplit(url).hostname or "?"
+    except ValueError:
+        return "?"
+
+
+def post_price_drop(payload):
+    """POST `payload` as JSON to HA_PRICE_WEBHOOK_URL and wait up to HA_PRICE_TIMEOUT seconds. True on a 2xx answer;
+    False, after exactly one warning that names the host and the kind of failure (a status or an exception class,
+    never the URL or str(exc), both of which can echo the webhook id), on any other outcome. False and silent when
+    the setting is empty. Never raises."""
+    url = HA_PRICE_WEBHOOK_URL
+    if not url:
+        return False
+    host = _host(url)
+    try:
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": core.UA})
+        with urllib.request.urlopen(req, timeout=HA_PRICE_TIMEOUT) as resp:
+            status = getattr(resp, "status", 200)
+    except urllib.error.HTTPError as e:
+        status = e.code
+        try:
+            e.close()
+        except Exception:  # noqa: BLE001 - closing is best effort
+            pass
+    except Exception as e:  # noqa: BLE001 - unreachable, timeout, a bad URL: all one answer
+        core.app.logger.warning("Price watch: Home Assistant (host %s) failed: %s", host, type(e).__name__)
+        return False
+    if not 200 <= status < 300:
+        core.app.logger.warning("Price watch: Home Assistant (host %s) answered HTTP %s", host, status)
+        return False
+    return True
+
+
+def _record_notified(con, book_id, item_id, total_cents):
+    """Remember that this listing was announced at this total (keeping the lowest total ever sent for it). INSERT ...
+    SELECT ... WHERE EXISTS: a book deleted while Home Assistant was asked leaves nothing behind. Commits."""
+    con.execute("INSERT INTO want_notified (book_id, item_id, total_cents, notified_at) "
+                "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM books WHERE id=?) "
+                "ON CONFLICT(book_id, item_id) DO UPDATE SET "
+                "total_cents=min(want_notified.total_cents, excluded.total_cents), notified_at=excluded.notified_at",
+                (book_id, item_id, total_cents, now_iso(), book_id))
+    con.commit()
+
+
+def _spawn(fn):
+    """Run `fn` in a short daemon thread (a save must not wait on Home Assistant). Tests replace this."""
+    threading.Thread(target=fn, name="price-notify", daemon=True).start()
+
+
+def notify_price_drop(con, b, authors, best, background=False):
+    """Tell Home Assistant about `best` (the stored listing of book row `b`) once per deal (spec §5): when its total is
+    at or under the target and this listing has not been sent at this total or lower. Recorded in want_notified only
+    after a 2xx answer, so a failed POST is tried again by the next check (decision 16). Empty webhook: nothing sent,
+    nothing recorded. Never raises: whatever goes wrong is one warning with a status or an exception class. The
+    nightly job waits for the answer; a save (`background`) posts and records from a thread with its own
+    connection."""
+    if not HA_PRICE_WEBHOOK_URL or best["item_id"] is None or best["total_cents"] > b["target_cents"]:
+        return
+    try:
+        sent = con.execute("SELECT total_cents FROM want_notified WHERE book_id=? AND item_id=?",
+                           (b["id"], best["item_id"])).fetchone()
+        if sent is not None and sent[0] <= best["total_cents"]:
+            return
+        isbn = core.normalize_isbn(b["isbn"]) if b["isbn"] else None
+        payload = {"event": "cookbooks_price_drop", "title": b["title"], "authors": list(authors),
+                   "book_uid": b["uid"], "isbn": isbn, "target_price": _dollars(b["target_cents"]),
+                   "total_price": _dollars(best["total_cents"]), "item_price": _dollars(best["item_cents"]),
+                   "shipping_price": _dollars(best["shipping_cents"]), "condition": best["condition"],
+                   "ships_from": best["ships_from"], "match": best["source"], "listing_title": best["listing_title"],
+                   "url": best["url"]}
+        book_id, item_id, total = b["id"], best["item_id"], best["total_cents"]
+        if not background:
+            if post_price_drop(payload):
+                _record_notified(con, book_id, item_id, total)
+            return
+
+        def send():
+            own = None
+            try:
+                if post_price_drop(payload):
+                    own = core.connect()
+                    _record_notified(own, book_id, item_id, total)
+            except Exception as e:  # noqa: BLE001 - nothing to raise to: a warning with the class only
+                core.app.logger.warning("Price watch: the notification for book %s was not recorded: %s",
+                                        book_id, type(e).__name__)
+            finally:
+                if own is not None:
+                    own.close()
+        _spawn(send)
+    except Exception as e:  # noqa: BLE001 - the listing is stored; a notification problem must not fail the check
+        con.rollback()
+        core.app.logger.warning("Price watch: the notification for book %s was not sent: %s", b["id"], type(e).__name__)
 
 
 # ----------------------------------------------------------------------------- the nightly run

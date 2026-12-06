@@ -263,8 +263,8 @@ the JSON export, and the nightly backup covers them with the rest of the databas
 The app uses only the client-credentials token (scope `https://api.ebay.com/oauth/api_scope`) and the Browse API's
 item search; no eBay user signs in. One keyset can serve several apps.
 
-**2. Settings.** As root on the server, fill in the three settings in `/etc/conf.d/cookbooks` (the installer adds
-them empty):
+**2. Settings.** As root on the server, fill in the settings in `/etc/conf.d/cookbooks` (the installer adds
+them empty; the first three are the eBay ones, the fourth is optional):
 
 ```sh
 vim /etc/conf.d/cookbooks
@@ -281,6 +281,7 @@ EBAY_SHIP_ZIP="10001"
 | `EBAY_CLIENT_ID` | empty | The keyset's App ID. Either eBay setting empty turns the price watch off everywhere |
 | `EBAY_CLIENT_SECRET` | empty | The keyset's Cert ID. A secret: never logged or shown |
 | `EBAY_SHIP_ZIP` | empty | Your five-digit ZIP code, so eBay quotes shipping to you. Sent to eBay in a request header only; never logged or shown. Without it, listings whose shipping eBay works out from the buyer's address may have no cost and are left out |
+| `HA_PRICE_WEBHOOK_URL` | empty | Optional. A Home Assistant webhook URL, told once per deal when a listing is at or under a target ([below](#telling-home-assistant-about-a-deal)). A secret: never logged or shown. Empty = no notifications |
 
 Then restart the app so the check on save sees them:
 
@@ -327,6 +328,102 @@ variation ("you pick") listings, "For parts or not working", prices not in US do
 shipping cost, and links that are not on `www.ebay.com`. The cheapest of the rest is shown; on a tie, the ISBN
 search's listing. Any edition counts unless **This edition only** is on, and the listing's title is always shown so
 you can tell.
+
+#### Telling Home Assistant about a deal
+With `HA_PRICE_WEBHOOK_URL` set, a watched book whose cheapest listing (shipping included) is at or under its target is
+announced to Home Assistant once per deal, so an automation can send a phone notification. It is its own setting, apart
+from the `app-ops` health webhook, so an automation that matches health alerts never fires on a price. Empty, the
+default, nothing is sent and the listing still shows on the Wanted list. The URL is a secret like the eBay Cert ID: it
+goes in `/etc/conf.d/cookbooks` only, and is never logged, shown or sent anywhere but Home Assistant.
+
+```sh
+vim /etc/conf.d/cookbooks      # HA_PRICE_WEBHOOK_URL="https://ha.example.com/api/webhook/<a long random id>"
+rc-service cookbooks restart
+```
+
+**What Home Assistant receives.** One `POST`, `Content-Type: application/json`, from the nightly check and from
+saving a book with a changed target, edition switch, ISBN or title:
+
+```json
+{"event": "cookbooks_price_drop", "title": "Salt, Fat, Acid, Heat", "authors": ["Samin Nosrat"],
+ "book_uid": "0f6c0e0e2d7a4c5b8c1d9a3e5f7b2a41", "isbn": "9781476753836", "target_price": 20.0,
+ "total_price": 18.45, "item_price": 14.5, "shipping_price": 3.95, "condition": "Very Good",
+ "ships_from": "ZIP 937**", "match": "isbn",
+ "listing_title": "Salt Fat Acid Heat by Samin Nosrat Hardcover 2017", "url": "https://www.ebay.com/itm/123456789012"}
+```
+
+Prices are US dollars. `book_uid` is the book's stable id (not its reusable numeric `id`). `isbn` is null for a book
+without one, `condition` and `ships_from` are null when eBay gave none, and `match` is `isbn` or `title`. Only public
+listing details are sent: never the seller, the eBay item id, your ZIP code, your notes or the webhook URL.
+
+**Once per deal.** For each book the app remembers every listing it has announced, with the lowest total sent:
+
+| What the next check finds | Sent? |
+|---|---|
+| A listing at or under the target that was never announced | yes |
+| The same listing at the same price, or a higher one | no |
+| The same listing, cheaper than when it was announced | yes |
+| Another listing at or under the target | yes |
+| A listing announced before, back in the cheapest spot after another had it | no |
+| The cheapest listing is above the target | no, and nothing is recorded |
+| A listing announced before, after you raise the target | no |
+| A listing never announced, after you raise the target above its price | yes |
+
+Changing the target, the edition switch or the ISBN does not forget what was announced. Neither does Bought it, or
+undoing it, so a mistaken Bought it never alerts twice for the same listing; deleting the book does forget it. A book that
+is not out yet is not searched, so it is not announced. A POST that fails (Home Assistant down, a timeout, anything
+outside 200 to 299) is not recorded, so the next check, a night later or the next save, sends it again. The nightly
+check waits up to 5 seconds for each answer; a save sends it from a background thread so the page does not wait. A
+failure never fails a save or the nightly run: `/var/log/cookbooks.log` gets one line that names the host and the kind
+of failure (`Price watch: Home Assistant (host ha.example.com) answered HTTP 404`), never the URL.
+
+**The automation** (Home Assistant: **Settings → Automations & Scenes → Create automation → Edit in YAML**), for
+2024.10 or newer (older versions write `trigger:` / `platform:` / `service:`). Replace the webhook id and the notify
+service (`notify.mobile_app_<your phone>`, from the Home Assistant companion app) with yours. It produces:
+
+> **Cookbooks · Salt, Fat, Acid, Heat is $18.45**
+> Your target is $20. Very Good. $14.50 + $3.95 shipping, ships from ZIP 937**.
+> "Salt Fat Acid Heat by Samin Nosrat Hardcover 2017" (tap opens the listing)
+
+```yaml
+alias: Cookbooks price drop
+description: Tell my phone when a wanted cookbook is listed at or under its target price
+mode: queued
+triggers:
+  - trigger: webhook
+    webhook_id: "<id>"            # the last part of HA_PRICE_WEBHOOK_URL; treat it like a password
+    allowed_methods:
+      - POST
+    local_only: true              # only requests from your own network; drop it if the app runs elsewhere
+conditions:
+  - condition: template
+    value_template: "{{ trigger.json.event == 'cookbooks_price_drop' }}"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: >-
+        Cookbooks · {{ trigger.json.title }} is ${{ '%.2f' | format(trigger.json.total_price) }}
+      message: |-
+        Your target is ${{ '%g' | format(trigger.json.target_price) }}.{% if trigger.json.condition %} {{ trigger.json.condition }}.{% endif %} ${{ '%.2f' | format(trigger.json.item_price) }}{% if trigger.json.shipping_price > 0 %} + ${{ '%.2f' | format(trigger.json.shipping_price) }} shipping{% else %}, free shipping{% endif %}{% if trigger.json.ships_from %}, ships from {{ trigger.json.ships_from }}{% endif %}.
+        "{{ trigger.json.listing_title }}"
+      data:
+        url: "{{ trigger.json.url }}"           # iOS: tapping the notification opens the listing
+        clickAction: "{{ trigger.json.url }}"   # Android: the same
+```
+
+`mode: queued` keeps two deals found in the same nightly run from replacing each other.
+
+**Try it.** From a machine on your LAN. This sends a real notification to your phone; the id and the listing are made up.
+
+```sh
+curl -s -i -X POST 'https://ha.example.com/api/webhook/<a long random id>' \
+  -H 'Content-Type: application/json' \
+  -d '{"event": "cookbooks_price_drop", "title": "Salt, Fat, Acid, Heat", "authors": ["Samin Nosrat"], "book_uid": "0f6c0e0e2d7a4c5b8c1d9a3e5f7b2a41", "isbn": "9781476753836", "target_price": 20.0, "total_price": 18.45, "item_price": 14.5, "shipping_price": 3.95, "condition": "Very Good", "ships_from": "ZIP 937**", "match": "isbn", "listing_title": "Salt Fat Acid Heat by Samin Nosrat Hardcover 2017", "url": "https://www.ebay.com/itm/123456789012"}'
+```
+
+Home Assistant answers an empty `200`, also for a webhook id it does not know, so check **Settings → Automations →
+Cookbooks price drop → Traces**: a trace means the id matched. To see a real one, set a target above a listing's price
+on the Wanted list (the check on save runs at once), or run `/etc/periodic/daily/cookbooks-check-prices` as root.
 
 ## Dinner Log ⇄ Cookbook Collection
 - **Stable ids:** every book and recipe has a `uid` (32 hex characters) next to its numeric `id`. The number is a SQLite rowid and can be reused after a delete; the `uid` never is, so anything that remembers a book outside this database should store the `uid`. Both appear in `/api/books`, `/api/books/<id>`, `/api/recipes` and the exports, and `GET /api/books/by-uid/<uid>` returns the book (404 if it's gone). Databases from before this field get one for every row on the next start.

@@ -138,6 +138,7 @@ add_setting "$CONF" CHANGES_KEEP_DAYS 180 "Days of change history (More -> Recen
 add_setting "$CONF" EBAY_CLIENT_ID "" "eBay production App ID (developer.ebay.com) for the Wanted list's price watch; empty = price watch off"
 add_setting "$CONF" EBAY_CLIENT_SECRET "" "eBay production Cert ID (the client secret) that goes with EBAY_CLIENT_ID"
 add_setting "$CONF" EBAY_SHIP_ZIP "" "Optional 5-digit US ZIP that eBay works out shipping costs for, e.g. 10001; never shown or logged"
+add_setting "$CONF" HA_PRICE_WEBHOOK_URL "" "Optional Home Assistant webhook URL told once when a wanted book is listed at or under its target price; a secret, never shown or logged"
 add_setting "$CONF" READ_TOKEN "$(head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')" \
   "Read-only bearer token for Dinner Log's 'Pick for tonight' (set the same value as COOKBOOK_TOKEN there)"
 chmod 640 "$CONF"; chown root:"$SVC_USER" "$CONF"

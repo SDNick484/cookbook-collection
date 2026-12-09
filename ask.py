@@ -178,7 +178,7 @@ def hydrate(recipe_ids, book_ids, seen_recipes, seen_books):
     rids, dropped_r = _pick(recipe_ids, seen_recipes, MAX_RECIPES)
     bids, dropped_b = _pick(book_ids, seen_books, MAX_BOOKS)
     import house
-    full = house.detail_ids(db(), rids)
+    full = house.detail_ids(db(), rids, private=True)  # Ask is for editors
     items = [{**recipe_dict(r, True), "kind": "recipe", "has_detail": r["id"] in full} for r in recipes_by_id(rids)]
     if bids:
         got = {r["id"]: r for r in db().execute(f"SELECT * FROM books WHERE id IN ({','.join('?' * len(bids))})", bids)}

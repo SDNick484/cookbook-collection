@@ -82,6 +82,11 @@ Chromium for Playwright checks: `/opt/pw-browsers/chromium-*/chrome-linux/chrome
   tool, count) needs one of the two, and a test in `tests/test_house.py`. "How many cookbooks" counts use `COOKBOOKS`.
   `PUBLIC_BOOKS` and `COOKBOOKS` also exclude `status='wanted'` (`IN_COLLECTION`); editor lists of the collection
   add `IN_COLLECTION` themselves (see wanted.py).
+- A recipe's details (`recipe_details`, `recipe_ingredient_lines`, `recipe_steps`) are public only when its book is the
+  house book and public: `PUBLIC_DETAILS` (SQL, alias `b`) or `details_public(row)`. For any other book they are the
+  publisher's text, so anonymous callers (the public MCP included) get the index entry and no trace of them: not in a
+  search match, its `match` text or ranking, a count, or `has_detail`. Readers go through `house.recipe_full`,
+  `house.detail_ids` and `ingredients.lines_from`, which take the caller's `private` (required where it's a keyword).
 - Editor-only cooking history (`made_count`, a recipe's `made`, `shelf_check`) is added only inside `private` branches, never to `book_dicts` or the public recipe fields; `PUBLIC_RECIPE_COOKED` stays the whole public view of it. "Made" has one definition (`dinnerlog.MADE_RECIPE`, the complement of `cook.NEVER_MADE`); `tests/test_insights.py` checks they agree and `tests/test_house.py::test_cooking_insights_are_editor_only` checks nothing leaks.
 - `recipe_ingredients` is the EYB tag table; a house recipe's own lines are `recipe_ingredient_lines`. Only recipes in
   the house book carry details.

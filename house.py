@@ -15,7 +15,7 @@ import json, os, re, unicodedata, urllib.parse
 
 from flask import abort, g, jsonify, request
 
-from app import UID_RE, app, book_public, clean, db, editor_required, fold, make_err, reader_required
+from app import UID_RE, app, book_public, clean, db, details_public, editor_required, fold, make_err, reader_required
 
 HOUSE_BOOK_TITLE = (os.environ.get("HOUSE_BOOK_TITLE") or "").strip().strip("'\"").strip() or "House Recipes"
 # Origins the recipe editor may send the browser back to after a save (?return=), e.g. Dinner Log's public address.
@@ -389,14 +389,17 @@ def load_doc(con, rid):
     return {"detail": detail, "ingredients": lines, "steps": steps}
 
 
-def detail_ids(con, ids):
-    """The recipes among `ids` that have details (the catalog links those to their recipe page)."""
+def detail_ids(con, ids, *, private):
+    """The recipes among `ids` whose details this caller may read (the catalog links those to their recipe page)."""
+    import app as core
+    gate = "" if private else (" AND recipe_id IN (SELECT r.id FROM recipes r JOIN books b ON b.id=r.book_id "
+                               f"WHERE {core.PUBLIC_DETAILS})")
     ids = list(ids)
     out = set()
     for i in range(0, len(ids), 500):
         chunk = ids[i:i + 500]
         out.update(r[0] for r in con.execute(
-            f"SELECT recipe_id FROM recipe_details WHERE recipe_id IN ({','.join('?' * len(chunk))})", chunk))
+            f"SELECT recipe_id FROM recipe_details WHERE recipe_id IN ({','.join('?' * len(chunk))}){gate}", chunk))
     return out
 
 
@@ -405,8 +408,10 @@ PRIVATE_EXTRA = ("want_to_try", "rating", "notes", "last_made")  # the recipe ro
 
 
 def recipe_full(con, row, private):
-    """One recipe with its book and details, as the recipe page, the Dinner Log API and the MCP send it."""
-    doc = load_doc(con, row["id"])
+    """One recipe with its book and details, as the recipe page, the Dinner Log API and the MCP send it. Details the
+    caller may not read (app.details_public) come out as if there were none, updated_at included."""
+    doc = load_doc(con, row["id"]) if private or details_public(row) else \
+        {"detail": None, "ingredients": [], "steps": []}
     out = {"id": row["id"], "uid": row["uid"], "title": row["name"], "name": row["name"], "heading": row["heading"],
            "page": row["page"], "book": {"id": row["book_id"], "uid": row["book_uid"], "title": row["book_title"],
                                          "kind": row["book_kind"]},
@@ -508,7 +513,7 @@ def house_list(private):
     if q:
         where, args = core.recipe_filter({"q": q, "book": book["id"]}, True)
         base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE 1=1" + "".join(" AND " + w for w in where)
-        ids = [x["id"] for x in ingredients.ranked(con, base, args, ingredients.search_terms(q, None))]
+        ids = [x["id"] for x in ingredients.ranked(con, base, args, ingredients.search_terms(q, None), private=private)]
     else:
         ids = [r[0] for r in con.execute(
             f"SELECT r.id FROM recipes r LEFT JOIN recipe_details d ON d.recipe_id=r.id WHERE r.book_id=? "

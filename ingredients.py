@@ -78,19 +78,28 @@ def tidy_names(con):
 
 # ------------------------------------------------------------------ search support (used by app.py)
 # A house recipe's own ingredient list (house.py), as text with punctuation turned into spaces, padded with spaces
-# so a whole word is "% word %". Only house recipes have lines, so this is a small table.
+# so a whole word is "% word %".
 LINE_TEXT = ("(' ' || replace(replace(replace(replace(replace(fold(l.item), ',', ' '), '(', ' '), ')', ' '), '-', ' '), "
              "'/', ' ') || ' ')")
 
 
-def token_condition(token):
+def lines_from(private):
+    """The FROM clause for ingredient lines (alias l) this caller may search: all of them, or without editor access
+    only a public house book's (app.PUBLIC_DETAILS). Matching on a hidden line would reveal what's in it."""
+    if private:
+        return "recipe_ingredient_lines l"
+    return ("(SELECT x.recipe_id, x.item FROM recipe_ingredient_lines x JOIN recipes xr ON xr.id=x.recipe_id "
+            f"JOIN books b ON b.id=xr.book_id WHERE {core.PUBLIC_DETAILS}) l")
+
+
+def token_condition(token, *, private):
     """SQL + args matching a recipe whose name/heading has a word starting with `token`, that is tagged with an
-    ingredient containing a word starting with it, or (a house recipe) has an ingredient line with such a word.
+    ingredient containing a word starting with it, or has an ingredient line (that the caller may read) with such a word.
     Plural words match by their singular stem, so "leeks" also finds "Leek and potato soup"."""
     t = stem(fold(token))
     ing = ("(r.id IN (SELECT ri.recipe_id FROM recipe_ingredients ri JOIN ingredients i ON i.id=ri.ingredient_id "
            "WHERE fold(i.name) LIKE ? OR fold(i.name) LIKE ?) OR r.id IN (SELECT l.recipe_id FROM "
-           f"recipe_ingredient_lines l WHERE {LINE_TEXT} LIKE ?))")
+           f"{lines_from(private)} WHERE {LINE_TEXT} LIKE ?))")
     ing_args = [f"{t}%", f"% {t}%", f"% {t}%"]
     if core.UNSPACED.search(t):  # Chinese/Japanese/Korean/Thai: find it anywhere in the name, not just word starts
         return f"(instr(fold(r.name) || ' ' || fold(r.heading), ?) > 0 OR {ing})", [t] + ing_args
@@ -154,8 +163,8 @@ def title_condition(name):
     return " AND ".join(conds), args
 
 
-def line_condition(name):
-    """A house recipe with an ingredient line naming every word of `name`, singular or plural ("ground beef" finds
+def line_condition(name, *, private):
+    """A recipe with an ingredient line the caller may read naming every word of `name`, singular or plural ("ground beef" finds
     "500 g ground beef"; "beef" finds it too)."""
     conds, args = [], []
     for w in ingredient_words(name):
@@ -164,12 +173,12 @@ def line_condition(name):
         args += [f"% {f} %" for f in forms]
     if not conds:
         return "", []
-    return f"r.id IN (SELECT l.recipe_id FROM recipe_ingredient_lines l WHERE {' AND '.join(conds)})", args
+    return f"r.id IN (SELECT l.recipe_id FROM {lines_from(private)} WHERE {' AND '.join(conds)})", args
 
 
-def ingredient_condition(con, name):
-    """SQL + args for "uses this ingredient": tagged with each tag it names, has it in the title, or (a house
-    recipe) has it in its ingredient list."""
+def ingredient_condition(con, name, *, private):
+    """SQL + args for "uses this ingredient": tagged with each tag it names, has it in the title, or has it in
+    an ingredient list the caller may read."""
     tags = resolve(con, name)
     parts, args = [], []
     if tags:
@@ -179,7 +188,7 @@ def ingredient_condition(con, name):
     if tsql:
         parts.append(tsql)
         args += targs
-    lsql, largs = line_condition(name)
+    lsql, largs = line_condition(name, private=private)
     if lsql:
         parts.append(lsql)
         args += largs
@@ -193,7 +202,7 @@ def list_ingredients(private=False):
     (to manage them); the public catalog only ever shows the major tags as chips."""
     out = []
     for r in db().execute("SELECT id, name, hint FROM ingredients" + ("" if private else " WHERE hint=0")).fetchall():
-        cond, args = ingredient_condition(db(), r["name"])  # n = what picking the chip lists: tagged or in the title
+        cond, args = ingredient_condition(db(), r["name"], private=private)  # n = what picking the chip lists: tagged or in the title
         if not private:
             cond += f" AND r.book_id IN (SELECT b.id FROM books b WHERE {core.PUBLIC_BOOKS})"
         out.append({"id": r["id"], "name": r["name"], "hint": bool(r["hint"]),
@@ -625,7 +634,7 @@ def in_title(term, text):
     return re.search(r"(?<!\w)(?:" + "|".join(forms) + r")(?!\w)", text) is not None
 
 
-def ranked(con, base_sql, args, terms, by_book=False):
+def ranked(con, base_sql, args, terms, by_book=False, *, private):
     """Every recipe matching `base_sql` (a "FROM recipes r JOIN books b ... WHERE ..." clause), best first, as
     [{id, score, match}]. Per term: 2 if it's in the title or index heading; 1½ if a tag gives it (Leeks, Chicken
     pieces, Chicken without Chicken stock, or Chicken stock when the search names the stock too); ½ if the title
@@ -640,7 +649,7 @@ def ranked(con, base_sql, args, terms, by_book=False):
         for rid, iid in con.execute("SELECT ri.recipe_id, ri.ingredient_id FROM recipe_ingredients ri "
                                     "WHERE ri.recipe_id IN (SELECT r.id" + base_sql + ")", args):
             tags.setdefault(rid, set()).add(iid)
-        for rid, item in con.execute("SELECT l.recipe_id, l.item FROM recipe_ingredient_lines l "
+        for rid, item in con.execute(f"SELECT l.recipe_id, l.item FROM {lines_from(private)} "
                                      "WHERE l.recipe_id IN (SELECT r.id" + base_sql + ")", args):
             lines.setdefault(rid, []).append(re.sub(r"[^\w\s]", " ", fold(item)))
     kinds, minor_of = tag_kinds(con) if terms else ({}, {})
@@ -670,7 +679,7 @@ def ranked(con, base_sql, args, terms, by_book=False):
                     minor_names += [kinds[m][2].lower() for m in sorted(minor_of[iid] & mine)]
                 else:
                     best = max(best, 1.5)
-            if best < 1.5:  # a house recipe's ingredient list counts like a tag; a stock or paste of it, like a minor tag
+            if best < 1.5:  # a recipe's own ingredient list counts like a tag; a stock or paste of it, like a minor tag
                 for item in lines.get(r["id"], ()):
                     if in_title(t, item):
                         minor = minor_in_title(t, item, asked)

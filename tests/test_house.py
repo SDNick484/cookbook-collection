@@ -586,11 +586,11 @@ def test_ranking_explains_an_ingredient_list_match(gravy):
     con = A.connect()
     try:
         base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE r.id=?"
-        (pork,) = I.ranked(con, base, [gravy["id"]], ["pork"])
+        (pork,) = I.ranked(con, base, [gravy["id"]], ["pork"], private=True)
         assert pork["score"] == 1.5 and pork["match"] == "pork: ingredients"
-        (chicken,) = I.ranked(con, base, [gravy["id"]], ["chicken"])  # only as stock: ranks like a minor tag
+        (chicken,) = I.ranked(con, base, [gravy["id"]], ["chicken"], private=True)  # only as stock: ranks like a minor tag
         assert chicken["score"] == 0.25 and "may be only chicken stock" in chicken["match"]
-        (gravy_hit,) = I.ranked(con, base, [gravy["id"]], ["gravy", "pork"])
+        (gravy_hit,) = I.ranked(con, base, [gravy["id"]], ["gravy", "pork"], private=True)
         assert gravy_hit["score"] == 3.5 and gravy_hit["match"] == "gravy: title, pork: ingredients"
     finally:
         con.close()
@@ -616,6 +616,143 @@ def test_mcp_finds_house_recipes_privately_and_only_privately(c, gravy, monkeypa
                  "LIMIT 1")[0][0]
     page = mcp(c, "get_recipe", {"recipe_id": cookbook})["structuredContent"]
     assert page["page"] and "in the book" in page["note"] and "ingredients" not in page
+
+
+# ------------------------------------------------------------------ details outside the house book are editor-only
+# A publisher's ingredient list and method on a recipe in an ordinary, public book: an anonymous caller gets the
+# index entry (name, heading, page) and no sign that there is more.
+SECRET = "zanzibarwort"  # only ever in the detail tables
+
+
+@pytest.fixture()
+def detailed():
+    """A recipe with details in a public cookbook: {id, uid, book}."""
+    con = A.connect()
+    bid = con.execute("INSERT INTO books(title, status) VALUES ('The Public Cookbook', 'owned')").lastrowid
+    rid = con.execute("INSERT INTO recipes(book_id, name, heading, page, page_sort) "
+                      "VALUES (?, 'Plain Braise', 'Mains', '42', 42)", (bid,)).lastrowid
+    con.execute("INSERT INTO recipe_details(recipe_id, description, updated_at) "
+                f"VALUES (?, 'About {SECRET}', '2031-01-02 03:04:05')", (rid,))
+    con.execute("INSERT INTO recipe_ingredient_lines(recipe_id, position, item) VALUES (?, 0, ?)", (rid, f"fresh {SECRET}"))
+    con.execute("INSERT INTO recipe_steps(recipe_id, position, text) VALUES (?, 0, ?)", (rid, f"Simmer the {SECRET}."))
+    con.commit()
+    assert A.PUBLIC_BOOKS and con.execute(f"SELECT 1 FROM books b WHERE b.id=? AND {A.PUBLIC_BOOKS}", (bid,)).fetchone()
+    uid = con.execute("SELECT uid FROM recipes WHERE id=?", (rid,)).fetchone()[0]
+    con.close()
+    yield {"id": rid, "uid": uid, "book": bid}
+    con = A.connect()
+    con.execute("DELETE FROM recipes WHERE id=?", (rid,))
+    con.execute("DELETE FROM books WHERE id=?", (bid,))
+    con.commit()
+    con.close()
+
+
+def test_details_of_a_public_cookbook_recipe_are_hidden_from_anonymous_readers(c, detailed):
+    r = c.get(f"/api/recipes/by-uid/{detailed['uid']}", environ_base=ANON)
+    assert r.status_code == 200 and SECRET not in r.text and "2031" not in r.text  # nor when they were written
+    assert (r.json["name"], r.json["heading"], r.json["page"]) == ("Plain Braise", "Mains", "42")
+    assert r.json["detail"] is None and r.json["ingredients"] == [] and r.json["steps"] == []
+    assert c.get(f"/api/house/recipes/{detailed['uid']}", environ_base=ANON).status_code == 404
+    for path in (f"/api/books/{detailed['book']}", f"/api/books/by-uid/{q('SELECT uid FROM books WHERE id=?', detailed['book'])[0][0]}"):
+        book = c.get(path, environ_base=ANON)
+        (rec,) = book.json["recipes"]
+        assert rec["has_detail"] is False and SECRET not in book.text
+    (rec,) = c.get("/api/recipes?q=plain braise", environ_base=ANON).json["recipes"]
+    assert rec["id"] == detailed["id"] and rec["has_detail"] is False
+
+
+def test_anonymous_search_does_not_match_a_cookbook_recipes_ingredient_lines(c, detailed):
+    for query in (f"q={SECRET}", f"ingredient={SECRET}", f"q=braise {SECRET}", f"q=braise&ingredient={SECRET}"):
+        res = c.get(f"/api/recipes?{query}", environ_base=ANON).json
+        assert res["count"] == 0 and res["recipes"] == [], query
+        assert c.get(f"/api/recipes/books?{query}", environ_base=ANON).json["books"] == [], query
+        assert c.get(f"/admin/api/recipes?{query}").json["count"] == 1, query
+    assert c.get(f"/api/books?ingredient={SECRET}", environ_base=ANON).json["books"] == []
+    assert [b["id"] for b in c.get(f"/admin/api/books?ingredient={SECRET}").json["books"]] == [detailed["book"]]
+
+
+def test_the_ingredient_chip_count_does_not_count_hidden_lines(c, detailed):
+    con = A.connect()
+    iid = con.execute("INSERT INTO ingredients(name, hint) VALUES (?, 0)", (SECRET.title(),)).lastrowid
+    con.commit()
+    try:
+        n = {p: next(i["n"] for i in c.get(f"{p}/ingredients").json["ingredients"] if i["id"] == iid)
+             for p in ("/api", "/admin/api")}
+        assert n == {"/api": 0, "/admin/api": 1}
+    finally:
+        con.execute("DELETE FROM ingredients WHERE id=?", (iid,))
+        con.commit()
+        con.close()
+
+
+def test_the_public_mcp_does_not_show_a_cookbook_recipes_details(c, detailed, monkeypatch):
+    monkeypatch.setattr(MC, "MCP_TOKEN", "tok")
+    for args in ({"query": SECRET}, {"ingredient": SECRET}):
+        res = mcp(c, "search_recipes", args)["structuredContent"]
+        assert res["total"] == 0 and res["recipes"] == [], args
+        (hit,) = mcp(c, "search_recipes", args, token="tok")["structuredContent"]["recipes"]
+        assert hit["id"] == detailed["id"] and hit["full"] is True and "ingredients" in hit["match"]
+    (hit,) = mcp(c, "search_recipes", {"query": "plain braise"})["structuredContent"]["recipes"]
+    assert hit["id"] == detailed["id"] and not hit.get("full")
+    for args in ({"recipe_id": detailed["id"]}, {"uid": detailed["uid"]}):
+        res = mcp(c, "get_recipe", args)
+        out = res["structuredContent"]
+        assert SECRET not in json.dumps(res) and not {"ingredients", "steps", "description"} & set(out)
+        assert out["page"] == "42" and "Only the index entry" in out["note"]
+        full = mcp(c, "get_recipe", args, token="tok")["structuredContent"]
+        assert full["ingredients"] == [f"fresh {SECRET}"] and full["steps"] and full["description"]
+    assert SECRET not in json.dumps(mcp(c, "get_book", {"book_id": detailed["book"]}))
+
+
+def test_the_match_explanation_does_not_mention_hidden_lines(c, detailed, monkeypatch):
+    """A recipe an anonymous search finds another way (here a tag that only starts with the word) must not be
+    explained, or ranked, by ingredient lines the caller may not read."""
+    monkeypatch.setattr(MC, "MCP_TOKEN", "tok")
+    con = A.connect()
+    iid = con.execute("INSERT INTO ingredients(name, hint) VALUES (?, 1)", (SECRET + "ish",)).lastrowid
+    con.execute("INSERT INTO recipe_ingredients(recipe_id, ingredient_id) VALUES (?,?)", (detailed["id"], iid))
+    con.commit()
+    try:
+        match = {t: mcp(c, "search_recipes", {"query": SECRET}, **({"token": t} if t else {}))
+                 ["structuredContent"]["recipes"][0]["match"] for t in (None, "tok")}
+        assert match[None] == f"{SECRET}: matched" and match["tok"] == f"{SECRET}: ingredients"
+    finally:
+        con.execute("DELETE FROM ingredients WHERE id=?", (iid,))
+        con.commit()
+        con.close()
+
+
+def test_editors_and_the_read_token_still_read_a_cookbook_recipes_details(c, detailed, monkeypatch):
+    monkeypatch.setattr(A, "READ_TOKEN", "s3cret")
+    hdr = {"headers": {"Authorization": "Bearer s3cret"}, "environ_base": ANON}
+    for kw in ({}, hdr):
+        one = c.get(f"/admin/api/recipes/by-uid/{detailed['uid']}", **kw).json
+        assert one["ingredients"][0]["item"] == f"fresh {SECRET}" and one["steps"] and one["detail"]["description"]
+        assert one["updated_at"] == "2031-01-02 03:04:05"
+    book = c.get(f"/admin/api/books/{detailed['book']}").json
+    assert [r["has_detail"] for r in book["recipes"]] == [True]
+    (rec,) = c.get(f"/admin/api/recipes?q={SECRET}").json["recipes"]
+    assert rec["id"] == detailed["id"] and rec["has_detail"] is True
+
+
+def test_a_public_house_recipe_keeps_its_details_for_anonymous_readers(c, gravy, monkeypatch):
+    """The gate is for other books: a house book made public shows and finds its recipes' ingredients, as before."""
+    set_visibility(house_id(), "public")
+    try:
+        one = c.get(f"/api/recipes/by-uid/{gravy['uid']}", environ_base=ANON).json
+        assert one["ingredients"] and one["steps"]
+        for query in ("q=marzano", "ingredient=pork"):
+            hit = next(r for r in c.get(f"/api/recipes?{query}&limit=500", environ_base=ANON).json["recipes"]
+                       if r["id"] == gravy["id"])
+            assert hit["has_detail"] is True
+        assert any(r["id"] == gravy["id"] and r["has_detail"]
+                   for r in c.get(f"/api/books/{house_id()}", environ_base=ANON).json["recipes"])
+        hit = next(r for r in mcp(c, "search_recipes", {"query": "marzano"})["structuredContent"]["recipes"]
+                   if r["id"] == gravy["id"])
+        assert hit["full"] is True and "ingredients" in hit["match"]
+        assert mcp(c, "get_recipe", {"uid": gravy["uid"]})["structuredContent"]["ingredients"]
+    finally:
+        set_visibility(house_id(), "members")
 
 
 class Script:

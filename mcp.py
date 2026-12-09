@@ -144,17 +144,18 @@ def t_search_recipes(a, private):
     where, args = core.recipe_filter({"q": q, "cuisine": a.get("cuisine"), "book": a.get("book_id"),
                                       "ingredient": a.get("ingredient")}, private)
     base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE 1=1" + "".join(" AND " + w for w in where)
-    order = ingredients.ranked(db(), base, args, ingredients.search_terms(q, a.get("ingredient")))  # best first
+    order = ingredients.ranked(db(), base, args, ingredients.search_terms(q, a.get("ingredient")),  # best first
+                               private=private)
     limit = max(1, min(int(a.get("limit") or 25), 100))
     offset = max(0, int(a.get("offset") or 0))
     page = order[offset:offset + limit]
     match = {x["id"]: x["match"] for x in page}
     rows = [dict(r) for r in core.recipes_by_id(list(match))]
     import house
-    full = house.detail_ids(db(), [r["id"] for r in rows])
+    full = house.detail_ids(db(), [r["id"] for r in rows], private=private)
     for r in rows:
         r["match"] = match[r["id"]]
-        r["full"] = r["id"] in full  # a house recipe: get_recipe has its ingredients and steps
+        r["full"] = r["id"] in full  # get_recipe has its ingredients and steps
     if private:
         dinnerlog.ensure_synced()
         st = dinnerlog.cooked_stats_for([r["id"] for r in rows])

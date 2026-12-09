@@ -103,7 +103,7 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
     second, so a heavily indexed book doesn't dominate."""
     if mode not in COOK_MODES:
         raise ValueError("mode must be one of " + ", ".join(COOK_MODES))
-    import ingredients
+    import ingredients  # private=True below: every caller of cook_rank is editor-only (or Dinner Log's token)
     dinnerlog.ensure_synced()
     con = db()
     today = today or date.today()
@@ -118,11 +118,11 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
         where.append("b.id IN (SELECT bt.book_id FROM book_tags bt JOIN tags t ON t.id=bt.tag_id WHERE t.name=?)")
         args.append(tag)
     for name in include:
-        cond, a = ingredients.ingredient_condition(con, name)
+        cond, a = ingredients.ingredient_condition(con, name, private=True)
         where.append(cond)
         args += a
     for name in exclude:
-        cond, a = ingredients.ingredient_condition(con, name)
+        cond, a = ingredients.ingredient_condition(con, name, private=True)
         where.append(f"NOT {cond}")
         args += a
     if mode == "new":
@@ -144,7 +144,7 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
     base = f" FROM recipes r JOIN books b ON b.id=r.book_id {PICK_HIST} WHERE " + " AND ".join(where)
 
     terms = ingredients.search_terms("", " ".join(include))
-    scored = {x["id"]: x for x in ingredients.ranked(con, base, args, terms)} if terms else {}
+    scored = {x["id"]: x for x in ingredients.ranked(con, base, args, terms, private=True)} if terms else {}
     rows = [dict(r) for r in con.execute(
         "SELECT r.id, r.uid, r.name, r.heading, r.page, r.url, r.want_to_try, r.rating, r.notes, r.last_made, "
         "b.id AS book_id, b.uid AS book_uid, b.title AS book_title, b.kind, b.cuisine, b.status, "

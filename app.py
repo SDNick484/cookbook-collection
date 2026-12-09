@@ -419,7 +419,7 @@ PUBLIC_BOOK = ("id", "uid", "title", "subtitle", "isbn", "publisher", "year", "c
 PUBLIC_RECIPE = ("id", "uid", "book_id", "name", "heading", "page")
 # Dinner Log history on the public book page: how often a recipe was made, never when or how it was rated.
 PUBLIC_RECIPE_COOKED = ("cooked_count",)
-# Derived flags on a recipe row: has_detail = a house recipe with its own page (ingredients and steps).
+# Derived flags on a recipe row: has_detail = a recipe page (ingredients and steps) this caller may read.
 PUBLIC_RECIPE_FLAGS = ("has_detail",)
 # Who may read a book without signing in. An allow-list of kinds: cookbooks (kind NULL) and the house book
 # (kind 'house', house.py) can be public; recipe websites (kind 'online') are for editors only, whatever their
@@ -427,12 +427,22 @@ PUBLIC_RECIPE_FLAGS = ("has_detail",)
 # path (pages, JSON API, MCP, search, counts) filters with this or book_public().
 IN_COLLECTION = "b.status <> 'wanted'"  # status is NOT NULL; editor lists of the collection add this themselves
 PUBLIC_BOOKS = f"({IN_COLLECTION} AND (b.kind IS NULL OR b.kind = 'house') AND b.visibility = 'public')"
+# Who may read a recipe's details (ingredient lines, steps, description, times) without signing in: those of a public
+# house book, nobody else's. A cookbook's are the publisher's text, so they are for editors however public the book;
+# anonymous callers get its index entries (name, heading, page). Every reader of recipe_details,
+# recipe_ingredient_lines or recipe_steps applies this or details_public().
+PUBLIC_DETAILS = f"({PUBLIC_BOOKS} AND b.kind = 'house')"
 COOKBOOKS = f"(b.kind IS NULL AND {IN_COLLECTION})"  # physical cookbooks we own: what "books in the collection" counts
 
 
 def book_public(row):
     """PUBLIC_BOOKS for a books row already loaded (a sqlite3.Row or dict with status, kind and visibility)."""
     return row["status"] != "wanted" and row["kind"] in (None, "house") and row["visibility"] == "public"
+
+
+def details_public(row):
+    """PUBLIC_DETAILS for a books row already loaded."""
+    return book_public(row) and row["kind"] == "house"
 
 
 def book_dicts(rows, private):
@@ -979,7 +989,7 @@ def list_books(private):
         args += ids
     if request.args.get("ingredient"):
         import ingredients
-        cond, a = ingredients.ingredient_condition(db(), request.args["ingredient"])
+        cond, a = ingredients.ingredient_condition(db(), request.args["ingredient"], private=private)
         sql += f" AND b.id IN (SELECT r.book_id FROM recipes r WHERE {cond})"
         args += a
     if private and request.args.get("status"):
@@ -1029,7 +1039,7 @@ def get_book(book_id, private):
                         (book_id,)).fetchall()
     book["recipes"] = [recipe_dict(r, private) for r in recs]
     import house
-    with_detail = house.detail_ids(db(), [r["id"] for r in recs])
+    with_detail = house.detail_ids(db(), [r["id"] for r in recs], private=private)
     for r in book["recipes"]:  # a full recipe (ingredients, steps) has a page of its own: #/recipe/<uid>
         if private or "has_detail" in PUBLIC_RECIPE_FLAGS:
             r["has_detail"] = r["id"] in with_detail
@@ -1073,11 +1083,11 @@ def recipe_filter(params, private):
     q = (params.get("q") or "").strip()
     words, runs = search_words(q)
     for tok in (words + runs)[:8]:
-        sql, a = ingredients.token_condition(tok)
+        sql, a = ingredients.token_condition(tok, private=private)
         where.append(sql)
         args += a
     if params.get("ingredient"):  # tagged with it, or it's in the title
-        cond, a = ingredients.ingredient_condition(db(), params["ingredient"])
+        cond, a = ingredients.ingredient_condition(db(), params["ingredient"], private=private)
         where.append(cond)
         args += a
     if params.get("book"):
@@ -1117,12 +1127,12 @@ def search_recipes(private):
     base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE 1=1" + "".join(" AND " + w for w in where)
     # best matches first, each book's recipes kept together for the headings on the results page
     order = ingredients.ranked(db(), base, args, ingredients.search_terms(p.get("q", ""), p.get("ingredient")),
-                               by_book=True)
+                               by_book=True, private=private)
     rows = recipes_by_id([x["id"] for x in order[offset:offset + limit]])
     out = [recipe_dict(r, private) for r in rows]
     if private or "has_detail" in PUBLIC_RECIPE_FLAGS:
         import house
-        full = house.detail_ids(db(), [r["id"] for r in rows])
+        full = house.detail_ids(db(), [r["id"] for r in rows], private=private)
         for r in out:
             r["has_detail"] = r["id"] in full
     return jsonify(recipes=out, count=len(order))

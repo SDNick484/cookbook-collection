@@ -213,6 +213,19 @@ afterwards, the setting only names a new one) and can't be deleted or shelved.
   removes the details. It is one change in **Recent changes**, so it can be undone. Only editors ever see these: the
   public catalog, public search and the public MCP show such a recipe as name, heading and page, as before.
   `PUT /admin/api/recipes/<id>/details` takes the same JSON as the house route.
+- **Fill one from a photo or pasted text:** the same **📷 From photo** / **📋 From text** reader works for a recipe in an
+  ordinary book, for books that can't be read as files (a protected Kindle book: a few screenshots of the page). Start
+  it from **Read from a photo or text** on a recipe page that has no ingredients yet, from **Read them from a photo or
+  text** in the recipe's ✎ dialog on the book page, or from the editor itself. It fills the details editor as an unsaved
+  draft; the recipe's own name, index heading and page stay (a different name in the draft is only mentioned). If the
+  recipe already has ingredients and steps the page says, in red, that saving replaces them, and asks again when you
+  save (Undo under **More → Recent changes** brings them back). **Add recipe from photo or text** on a cookbook's page
+  (not a wanted book, the house book or a recipe website) starts a **new recipe in that book** instead: the form also
+  has the index heading and page, and the recipe and its details are saved together or not at all
+  (`POST /admin/api/books/<id>/recipes/details`; it needs at least one ingredient or step). Nothing is kept of the
+  photos on the server: they are read and dropped, and there is no *Add the photo to this recipe* for these. The daily
+  page limit and the key setting are the same as for the house reader. If the recipe or book is deleted while you are
+  reading or editing, saving says so and the form keeps what you typed.
 - **Backups:** the JSON export carries every recipe's `detail` (with its ingredients and steps) that has one, in any book, and the importer
   restores it. A restore maps the file's house book onto this catalog's own, and `--replace` never deletes it.
 

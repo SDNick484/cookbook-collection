@@ -7,6 +7,12 @@ reply is parsed into plain fields and kept in its `rows`; a poll merges the phot
 document that house.parse_doc and house.save_doc use. That draft only fills the editor: nothing reaches the recipe
 tables until an editor saves it through the ordinary house recipe routes.
 
+A capture can also be started for a recipe in an ordinary book, or for the book itself (a new recipe in it): the
+parent row's `rows` remembers that target ({"recipe_id": n} or {"book_id": n}) and every poll looks it up again, so
+a recipe deleted meanwhile is an error, never a stale id. The draft still only fills the editor; the editor saves it
+through PUT /admin/api/recipes/<id>/details (an existing recipe) or POST /admin/api/books/<id>/recipes/details (a new
+one, in a single transaction). No kept photos for those: a page of someone else's book is never stored here.
+
 Pasted text is parsed here first (parse_recipe_text). Only text with no ingredient/method split goes to the model,
 as a one-child job like a photo.
 
@@ -21,9 +27,10 @@ attach, on discard, or by the sweep once the job row is gone (PHOTO_JOB_KEEP). N
 import io, json, re, secrets, threading, time
 from datetime import date
 
-from flask import abort, jsonify, request
+from flask import abort, g, jsonify, request
 
 import app as core
+import changes
 import house
 import photos
 import scan
@@ -604,6 +611,53 @@ def _cut_warning(who, f):
     return f"{who}: the reply was cut off before the ingredients; the ingredients and steps are missing."
 
 
+# ======================================================== where a draft is going
+WANTED_MSG = "That book is on the wanted list, so there is nothing to read from it yet."
+
+
+def read_target(recipe_id, book_id):
+    """The request's recipe_id / book_id (form fields or JSON) -> ({"recipe_id": n} | {"book_id": n} | None, error).
+    Neither means a new house recipe, as before; both is a mistake."""
+    given = [(k, v) for k, v in (("recipe_id", recipe_id), ("book_id", book_id)) if v not in (None, "")]
+    if not given:
+        return None, None
+    if len(given) > 1:
+        return None, "Give a recipe or a book, not both"
+    k, v = given[0]
+    if isinstance(v, bool) or not (isinstance(v, int) or (isinstance(v, str) and v.strip().isdigit())):
+        return None, f"{k} must be a whole number"
+    return {k: int(v)}, None
+
+
+def target_info(con, target):
+    """Where a draft for `target` will be saved, looked up now: ({kind, recipe_id?, uid?, name?, book_id, book_title,
+    has_detail?}, None), or (None, (status, message)) when it can't be saved there (any more).
+    - A recipe in any book but the house book (the online books included: their details already have an editor).
+    - A book only if it is an ordinary cookbook (kind NULL) that is not on the wanted list: a recipe website's list
+      comes from its own import, and a house recipe has its own editor.
+    - Never a wanted book: it isn't on the shelf, so there is nothing to read."""
+    if "recipe_id" in target:
+        r = con.execute("SELECT r.id, r.uid, r.name, r.book_id, b.title, b.kind, b.status FROM recipes r "
+                        "JOIN books b ON b.id=r.book_id WHERE r.id=?", (target["recipe_id"],)).fetchone()
+        if not r:
+            return None, (404, "That recipe was deleted, so there is nowhere to save what was read.")
+        if r["kind"] == "house":
+            return None, (400, "A house recipe is edited in the house recipe editor, not read into")
+        if r["status"] == "wanted":
+            return None, (400, WANTED_MSG)
+        return {"kind": "recipe", "recipe_id": r["id"], "uid": r["uid"], "name": r["name"], "book_id": r["book_id"],
+                "book_title": r["title"], "has_detail": r["id"] in house.detail_ids(con, [r["id"]], private=True)}, None
+    b = con.execute("SELECT id, title, kind, status FROM books WHERE id=?", (target["book_id"],)).fetchone()
+    if not b:
+        return None, (404, "That book was removed, so there is nowhere to save what was read.")
+    if b["status"] == "wanted":
+        return None, (400, WANTED_MSG)
+    if b["kind"] is not None:
+        return None, (400, "A recipe can only be added from a photo or text to a cookbook on your shelves, "
+                           "not to the house book or a recipe website")
+    return {"kind": "book", "book_id": b["id"], "book_title": b["title"]}, None
+
+
 # ======================================================== jobs
 def job_files(job_id):
     d = capture_dir()
@@ -668,10 +722,10 @@ def run_capture_job(job_id, parent_id, image=None, text=None, part=1, parts=1):
         con.close()
 
 
-def _start(con, source, children):
+def _start(con, source, children, target=None):
     """Under the caller's BEGIN IMMEDIATE: the daily limit, the sweep, then a parent row and its children, committed,
     and their threads started (only once committed: a worker finishing before its row exists would update nothing).
-    `children` is a list of (worker kwargs, kept photo bytes or None)."""
+    `children` is a list of (worker kwargs, kept photo bytes or None). `target` is remembered on the parent row."""
     capped = scan.daily_limit_reached(con, len(children))
     if capped:
         con.rollback()
@@ -680,7 +734,7 @@ def _start(con, source, children):
     bid = house.house_book_id(con) or house.ensure_house_book(con)
     job_id, now = secrets.token_urlsafe(12), time.time()
     con.execute("INSERT INTO photo_jobs (id, book_id, status, rows, created) VALUES (?,?,'capture',?,?)",
-                (job_id, bid, json.dumps({"source": source}), now))
+                (job_id, bid, json.dumps({"source": source, **({"target": target} if target else {})}), now))
     threads = []
     for n, (kw, keep) in enumerate(children, 1):
         kid = secrets.token_urlsafe(12)
@@ -708,9 +762,18 @@ NO_KEY = "Reading recipes needs ANTHROPIC_API_KEY in /etc/conf.d/cookbooks"
 @editor_required
 def capture_photos():
     """1 to 4 photos of one recipe, in order (form field `file`, repeated). Each counts as a page against
-    PHOTO_DAILY_LIMIT. 202 {job}; poll GET /admin/api/house/capture/<job>."""
+    PHOTO_DAILY_LIMIT. 202 {job}; poll GET /admin/api/house/capture/<job>. Form field `recipe_id` (a recipe in an
+    ordinary book) or `book_id` (a new recipe in that book) says where the draft is going; with either, the photos
+    are not kept on the server."""
     if not scan.ANTHROPIC_API_KEY:
         return make_err(503, NO_KEY)
+    target, bad = read_target(request.form.get("recipe_id"), request.form.get("book_id"))
+    if bad:
+        return make_err(400, bad)
+    if target:
+        _, err = target_info(db(), target)
+        if err:
+            return make_err(*err)
     files = request.files.getlist("file")
     if not files:
         return make_err(400, "No photos")
@@ -720,14 +783,14 @@ def capture_photos():
     for n, f in enumerate(files, 1):
         raw = f.read()
         try:
-            children.append(({"image": scan.prepare_photo(raw)}, keep_copy(raw)))
+            children.append(({"image": scan.prepare_photo(raw)}, None if target else keep_copy(raw)))
         except Exception as e:  # noqa: BLE001 — not an allowed format, or not an image at all
             return make_err(400, f"Photo {n}: couldn't read that image: {e}")
     capture_dir().mkdir(parents=True, exist_ok=True)
     con = db()
     _begin(con)
     try:
-        return _start(con, "photo", children)
+        return _start(con, "photo", children, target)
     except Exception:
         con.rollback()
         raise
@@ -737,9 +800,19 @@ def capture_photos():
 @editor_required
 def capture_text():
     """{"text": pasted recipe}. Parsed here when it has an ingredients/method split (200 with the draft, no model
-    call); otherwise read by the model as a one-page job (202 {job}, counts one page)."""
+    call); otherwise read by the model as a one-page job (202 {job}, counts one page). `recipe_id` or `book_id` in
+    the body say where the draft is going, as for photos."""
     data = request.get_json(silent=True)
     text = data.get("text") if isinstance(data, dict) else None
+    target, info = None, None
+    if isinstance(data, dict):
+        target, bad = read_target(data.get("recipe_id"), data.get("book_id"))
+        if bad:
+            return make_err(400, bad)
+    if target:
+        info, err = target_info(db(), target)
+        if err:
+            return make_err(*err)
     if not isinstance(text, str) or not text.strip():
         return make_err(400, "Paste the recipe's text")
     if len(text) > TEXT_MAX:
@@ -748,7 +821,7 @@ def capture_text():
     if fields is not None:
         doc, warnings, missing = to_doc(fields)
         return jsonify(status="done", source="text", parsed="here", draft=doc, warnings=warnings, missing=missing,
-                       photos=[], attachable=0)
+                       photos=[], attachable=0, **({"target": info} if info else {}))
     if not scan.ANTHROPIC_API_KEY:
         return make_err(422, "Couldn't tell the ingredients from the method. Put an “Ingredients” heading above the "
                              "ingredients and a “Method” heading above the steps, or set ANTHROPIC_API_KEY so Claude "
@@ -756,7 +829,7 @@ def capture_text():
     con = db()
     _begin(con)
     try:
-        return _start(con, "text", [({"text": text}, None)])
+        return _start(con, "text", [({"text": text}, None)], target)
     except Exception:
         con.rollback()
         raise
@@ -771,9 +844,10 @@ def _capture_row(con, job_id):
 
 def capture_state(con, parent):
     try:
-        source = json.loads(parent["rows"] or "{}").get("source", "photo")
+        meta = json.loads(parent["rows"] or "{}")
+        source, target = meta.get("source", "photo"), meta.get("target")
     except (ValueError, AttributeError):
-        source = "photo"
+        source, target = "photo", None
     now = time.time()
     kids = scan.child_jobs(con, parent["id"], STALE_MSG)
     pages = [{"page_no": k["page_no"], "status": k["status"], "error": k["error"],
@@ -796,6 +870,11 @@ def capture_state(con, parent):
     if not read:
         err = next((k["error"] for k in kids if k["error"]), None) or "Nothing was read."
         return {**out, "status": "error", "error": err}
+    if isinstance(target, dict):
+        info, gone = target_info(con, target)  # looked up now: the recipe or book may be gone since it was started
+        if gone:
+            return {**out, "status": "error", "error": gone[1] + " Nothing was saved."}
+        out["target"] = info
     doc, more, missing = to_doc(merge(read))
     return {**out, "status": "done", "draft": doc, "warnings": warnings + more, "missing": missing}
 
@@ -804,7 +883,8 @@ def capture_state(con, parent):
 @editor_required
 def capture_status(job_id):
     """{status: running | done | error, source, photos: [{page_no, status, error, elapsed}], attachable,
-    draft?, warnings?, missing?, error?}. The draft is a document for the editor; nothing is saved."""
+    draft?, warnings?, missing?, target?, error?}. The draft is a document for the editor; nothing is saved. `target`
+    (when the capture was started for a recipe or a book) says where the editor will save it."""
     con = db()
     return jsonify(capture_state(con, _capture_row(con, job_id)))
 
@@ -852,3 +932,45 @@ def capture_discard(job_id):
     _capture_row(con, job_id)
     drop_job(con, job_id)
     return jsonify(ok=True)
+
+
+# ======================================================== saving a draft as a new recipe in an ordinary book
+FIELD_MAX = 200
+
+
+@app.post("/admin/api/books/<int:book_id>/recipes/details")
+@editor_required
+def add_recipe_with_details(book_id):
+    """A new recipe in an ordinary cookbook with its details, in one transaction (a capture started from the book):
+    the body is the house editor's document ("name" required) plus optional "heading" and "page". Without any
+    ingredient or step it is refused: that is the plain Add recipe route's job. A failure leaves nothing behind.
+    Not the job's route on purpose: the draft the editor typed is in the browser, and a capture that has expired
+    or been discarded must not stop it being saved."""
+    con = db()
+    _, err = target_info(con, {"book_id": book_id})
+    if err:
+        return make_err(*err)
+    data = request.get_json(silent=True)
+    try:
+        doc = house.parse_doc(data)
+    except house.DocError as e:
+        return make_err(400, str(e))
+    if not doc["ingredients"] and not doc["steps"]:
+        return make_err(400, "Add at least one ingredient or step. To add only the index entry, use Add recipe on the book.")
+    where = core.recipe_values({k: data[k] for k in ("heading", "page") if isinstance(data.get(k), (str, int))})
+    if any(len(v or "") > FIELD_MAX for k, v in where.items() if k != "page_sort"):
+        return make_err(400, f"The index heading and page are at most {FIELD_MAX} characters")
+    where = {"heading": None, "page": None, "page_sort": None, **where}
+    try:
+        rid = con.execute("INSERT INTO recipes(book_id, source, name, heading, page, page_sort) VALUES (?, 'manual', ?, ?, ?, ?)",
+                          (book_id, doc["name"], where["heading"], where["page"], where["page_sort"])).lastrowid
+        rec = changes.Recorder(con)
+        rec.created("recipe", rid)
+        house.save_details(con, rid, doc)
+        rec.finish()
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    app.logger.info("recipe %s added to book %s from a capture by %s", rid, book_id, g.editor)
+    return house._saved(con, rid, {}, 201)

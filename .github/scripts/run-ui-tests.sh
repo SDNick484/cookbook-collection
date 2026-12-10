@@ -23,6 +23,7 @@ for f in \
     tests/test_wanted_ui.py \
     tests/test_checklist_ui.py \
     tests/test_details_ui.py \
+    tests/test_capture_ui.py \
 ; do
     printf '\n== %s\n' "$f"
     status=0

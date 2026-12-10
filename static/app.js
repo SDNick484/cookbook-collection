@@ -771,6 +771,7 @@ const sectioned = (list, li) => { let sec = null; return list.map((x, i) => {
   sec = x.section; return head + li(x, i);
 }).join(""); };
 
+const TICK_TTL = 12 * 3600e3;   // ticked ingredients are forgotten after 12 hours
 async function recipeView(uid) {
   let r;
   try { r = await api("recipes/by-uid/" + uid); }
@@ -806,7 +807,8 @@ async function recipeView(uid) {
           <a class="btn" href="#/recipe/${r.uid}/edit">Edit</a></span>` : ""}
       </div>
       <div class="rcols">
-        <section><h2>Ingredients</h2>${r.ingredients.length ? `<ul class="ings" id="ings"></ul>` : `<p class="muted">None listed.</p>`}</section>
+        <section><div class="ingh"><h2>Ingredients</h2>${r.ingredients.length ? `<button type="button" class="btn" id="tickclear" hidden>Clear ticks</button>` : ""}</div>
+          ${r.ingredients.length ? `<ul class="ings" id="ings"></ul>` : `<p class="muted">None listed.</p>`}</section>
         <section><h2>Steps</h2>${r.steps.length ? `<ol class="rsteps">${sectioned(r.steps, (x, i) => `<li data-i="${i}"><p>${esc(x.text)}</p>
           ${x.timer_minutes ? `<button type="button" class="timer" data-m="${x.timer_minutes}" aria-label="Timer, ${MINUTES(x.timer_minutes)}">⏱ ${MINUTES(x.timer_minutes)}</button>` : ""}</li>`)}</ol>`
           : `<p class="muted">None yet.</p>`}</section>
@@ -815,12 +817,48 @@ async function recipeView(uid) {
       ${d.inspiration ? `<p class="small muted">Inspired by ${esc(d.inspiration)}</p>` : ""}
       ${ADMIN && r.notes ? `<div class="private">${esc(r.notes)}</div>` : ""}
     </article>`;
+  // The ingredient checklist (design section 7): ticked line positions, kept in localStorage only (one key per recipe
+  // uid), dropped after 12 hours or when the recipe's items change. The hash covers the items, never the scaled
+  // quantities, so rescaling keeps the ticks. Without storage the ticks last until the page is left.
+  const ticks = new Set(), tickKey = "cookbooks.ticks." + r.uid;
+  const itemsHash = () => {
+    let h = 5381;
+    for (const ch of r.ingredients.map((l) => l.item).join("\n")) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+    return `${r.ingredients.length}:${h.toString(36)}`;
+  };
+  const forgetTicks = () => { try { localStorage.removeItem(tickKey); } catch { /* no storage: nothing to forget */ } };
+  const saveTicks = () => {
+    try {
+      if (ticks.size) localStorage.setItem(tickKey, JSON.stringify({ t: Date.now(), h: itemsHash(), i: [...ticks].sort((a, b) => a - b) }));
+      else localStorage.removeItem(tickKey);
+    } catch { /* private mode or full: the ticks stay in the page */ }
+  };
+  try {
+    const raw = localStorage.getItem(tickKey);
+    if (raw) {
+      let v = null;
+      try { v = JSON.parse(raw); } catch { /* garbled: dropped below */ }
+      const age = v ? Date.now() - v.t : NaN;
+      if (v && Array.isArray(v.i) && age >= 0 && age <= TICK_TTL && v.h === itemsHash())
+        v.i.forEach((i) => { if (Number.isInteger(i) && i >= 0 && i < r.ingredients.length) ticks.add(i); });
+      else forgetTicks();
+    }
+  } catch { /* storage unavailable */ }
   const drawIngs = () => {
     const ul = $("#ings"); if (!ul) return;
-    const done = new Set($$("#ings input:checked").map((x) => +x.dataset.i));
-    ul.innerHTML = sectioned(r.ingredients, (l, i) => `<li class="${done.has(i) ? "done" : ""}"><label><input type="checkbox" data-i="${i}" ${done.has(i) ? "checked" : ""}>
+    ul.innerHTML = sectioned(r.ingredients, (l, i) => `<li class="${ticks.has(i) ? "done" : ""}"><label><input type="checkbox" data-i="${i}" ${ticks.has(i) ? "checked" : ""}>
       <span><span class="q">${esc([qtyText(l, st.k), l.unit].filter(Boolean).join(" "))}</span> ${esc(l.item)}${l.prep_note ? `<span class="muted">, ${esc(l.prep_note)}</span>` : ""}${l.optional ? ` <span class="muted small">(optional)</span>` : ""}</span></label></li>`);
-    $$("#ings input").forEach((x) => x.onchange = () => x.closest("li").classList.toggle("done", x.checked));
+    $$("#ings input").forEach((x) => x.onchange = () => {
+      x.closest("li").classList.toggle("done", x.checked);
+      if (x.checked) ticks.add(+x.dataset.i); else ticks.delete(+x.dataset.i);
+      saveTicks(); $("#tickclear").hidden = !ticks.size;
+    });
+    const c = $("#tickclear"); if (c) c.hidden = !ticks.size;
+  };
+  const tickClear = $("#tickclear");
+  if (tickClear) tickClear.onclick = () => {
+    ticks.clear(); forgetTicks(); drawIngs();
+    const first = $("#ings input"); if (first) first.focus();
   };
   // The printed page has no controls, so it says how the recipe is scaled: "Serves 6", or "2× the recipe".
   const printServes = () => { $("#psv").textContent = st.servings ? `Serves ${st.servings}` : st.k !== 1 ? `${fmtQty(st.k)}× the recipe` : ""; };

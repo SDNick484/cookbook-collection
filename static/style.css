@@ -419,6 +419,8 @@ dialog.locmgr { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh -
 .rcols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 32px; }
 @media (max-width: 760px) { .rcols { grid-template-columns: 1fr; } }
 .rcols h2, .rnotes h2 { margin-top: 18px; }
+.ingh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ingh .btn[hidden] { display: none; }
 .ings, .rsteps { margin: 0; padding: 0; list-style: none; }
 .ings li { border-bottom: 1px solid var(--line); }
 .ings label { display: flex; gap: 10px; align-items: baseline; padding: 9px 2px; cursor: pointer; min-height: 44px; }

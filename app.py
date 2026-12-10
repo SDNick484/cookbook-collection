@@ -1966,5 +1966,6 @@ else:
     import ask  # noqa: E402,F401 — AI search
     import house  # noqa: E402,F401 — house recipes
     import capture  # noqa: E402,F401 — start a house recipe from photos or pasted text
+    import digital  # noqa: E402,F401 — the text of PDF and EPUB cookbooks
     import changes  # noqa: E402 — the change history and undo (Recent changes)
     init_db()

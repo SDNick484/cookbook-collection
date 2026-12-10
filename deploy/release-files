@@ -18,6 +18,7 @@ online.py
 ask.py
 house.py
 capture.py
+digital.py
 changes.py
 importer.py
 seed.json

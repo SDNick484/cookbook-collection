@@ -38,7 +38,7 @@ RELEASE=0
 if [ -e "$APP_DIR/current" ] || [ -L "$APP_DIR/current" ]; then RELEASE=1; fi
 
 echo "==> Installing packages"
-apk add --no-cache python3 py3-flask py3-gunicorn py3-pillow py3-jwt py3-cryptography sqlite tzdata logrotate >/dev/null
+apk add --no-cache python3 py3-flask py3-gunicorn py3-pillow py3-jwt py3-cryptography poppler-utils sqlite tzdata logrotate >/dev/null
 
 if ! python3 -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('create virtual table t using fts5(x)')" 2>/dev/null; then
   echo "    note: this sqlite has no FTS5; search will fall back to simple matching"

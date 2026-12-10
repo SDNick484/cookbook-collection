@@ -364,6 +364,12 @@ jobs:
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
 
+      # test_digital_ui.py uploads a PDF, which the app reads with pdftotext
+      - name: Install poppler-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
       - name: Run the UI tests (a skip fails the job)
         run: sh .github/scripts/run-ui-tests.sh
 

@@ -401,6 +401,158 @@ function recipeRow(r) {
       <button title="Want to try" aria-label="Want to try: ${esc(r.name)}" aria-pressed="${!!r.want_to_try}" class="want ${r.want_to_try ? "on" : ""}">${r.want_to_try ? "★" : "☆"}</button>
       <button title="Edit" aria-label="Edit ${esc(r.name)}" class="edit">✎</button></span>` : ""}</li>`;
 }
+/* ---------- digital copy: add a PDF or EPUB to a book, and follow the reading of it ---------- */
+// The server reads the file in the background (a part takes about a minute), so this page sends it, then polls the
+// job. One state per book, kept for as long as the page is open, so that leaving the page and coming back (or the
+// book page drawing itself again) neither loses an upload in flight nor starts a second one.
+const DIG_MAX = 100 * 1024 * 1024;   // what the server accepts; checked here first so 100 MB aren't sent for nothing
+const DIG_POLL_MS = 4000, DIG_POLL_FAILS = 5;
+const DIG_TOO_BIG = "That file is over 100 MB, which is too large to upload. Copy it to the server and use the command line instead (README, “Digital cookbooks”).";
+const DIG_NOT_A_BOOK = "That isn't a PDF or an EPUB.";
+const DIG_AGAIN = "Choose the same file again to read only the parts that are missing.";
+const DIGS = {};
+const digState = (id) => DIGS[id] || (DIGS[id] = { phase: "idle", tok: 0 });
+// The control shows where the server would accept an upload: an ordinary cookbook that isn't wanted, for an editor,
+// with the reader switched on (photo_import: an API key is set).
+const digCan = (b) => ADMIN && !b.kind && b.status !== "wanted" && !!(S.features && S.features.photo_import);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// A finished job found on load is shown only when this page watched it finish, and an old failure can be dismissed
+// (for the rest of the session, remembered in sessionStorage where that works): neither nags after a reload.
+const digDismissed = (job) => { try { return sessionStorage.getItem("dig-dismissed:" + job) === "1"; } catch { return false; } };
+const digDismiss = (job) => { try { sessionStorage.setItem("dig-dismissed:" + job, "1"); } catch { /* fine without it */ } };
+// Zeros that say nothing are left out.
+function digResult(c) {
+  const parts = [`Read ${plural(c.read, "recipe", "recipes")}`];
+  const how = [];
+  if (c.matched) how.push(`${c.matched} matched to the index`);
+  if (c.added) how.push(`${c.added} added as new`);
+  if (c.skipped) how.push(`${c.skipped} skipped because you had edited them`);
+  const out = [parts[0] + (how.length ? ": " + how.join(", ") : "") + "."];
+  if (c.left) out.push(`${plural(c.left, "recipe in this book still has", "recipes in this book still have")} no ingredients or steps.`);
+  if (c.incomplete) out.push(`${plural(c.incomplete, "recipe may be", "recipes may be")} cut off where a part of the book ended.`);
+  return out;
+}
+function digDraw(id) {
+  const out = $("#dig-status"), btn = $("#dig-btn");
+  if (!out || +out.dataset.book !== id) return;
+  const st = digState(id), j = st.job;
+  let html = "", cls = "digst";
+  const bar = (v, max) => max ? `<progress max="${max}" value="${v}"></progress>` : `<progress></progress>`;
+  if (st.phase === "sending") {
+    html = `<div>Sending ${esc(st.name)}… ${st.pct >= 100 ? "Reading its text…" : st.pct + "%"}</div>${bar(st.pct, 100)}
+      <div class="small muted">Keep this page open until the file has been sent.</div>`;
+  } else if (st.phase === "reading" && j) {
+    const c = j.chunks || { total: 0, done: 0, reused: 0 };
+    html = `<div>${j.stage === "saving" ? "Saving the recipes…" : `Reading the book: ${c.done} of ${plural(c.total, "part", "parts")} done${c.reused ? ` (${c.reused} read before)` : ""}.`}</div>${bar(c.done, c.total)}
+      <div class="small muted">This takes a while, about a minute for every 10 pages. You can leave this page: the reading goes on, and this page shows it again when you come back.</div>`;
+  } else if (st.phase === "done" && st.counts) {
+    html = `<div><strong>Done.</strong> ${digResult(st.counts).map(esc).join("<br>")}</div><button type="button" class="link" id="dig-ok">Dismiss</button>`;
+    cls += " ok";
+  } else if (st.phase === "error") {
+    html = `<div>${esc(st.error)}</div><button type="button" class="link" id="dig-ok">Dismiss</button>`;
+    cls += " err";
+  } else if (st.phase === "note") {
+    html = `<div>${esc(st.error)}</div>`;
+  } else {
+    html = `<div class="small muted">A PDF or EPUB, up to 100 MB. Its recipes are read in the background: about a minute for every 10 pages.${btn && btn.dataset.again ? " Reading it again replaces the ingredients and steps of recipes read before, except those you have edited." : ""}</div>`;
+  }
+  if (out.dataset.last !== html) { out.dataset.last = html; out.className = cls; out.innerHTML = html; }   // not redrawn when nothing changed: it is a live region
+  if (btn) btn.disabled = st.phase === "sending" || st.phase === "reading";
+  const ok = $("#dig-ok");
+  if (ok) ok.onclick = () => { if (j) digDismiss(j.job); st.phase = "idle"; st.error = ""; st.seen = null; digDraw(id); };
+}
+// A POST with upload progress (fetch can't report it). Non-JSON answers (a proxy's 413 or 524 page) have data null.
+function digPost(url, fd, onPct) {
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onPct(Math.min(100, Math.floor(100 * e.loaded / e.total))); };
+    x.onload = () => { let data = null; try { data = JSON.parse(x.responseText); } catch { /* not JSON */ } ok({ status: x.status, data }); };
+    x.onerror = x.onabort = x.ontimeout = () => bad(new Error("network"));
+    x.send(fd);
+  });
+}
+async function digWatch(id, job) {
+  const st = digState(id), tok = ++st.tok;
+  const live = () => st.tok === tok && $("#dig-status") && +$("#dig-status").dataset.book === id;   // stops when the page is left
+  let fails = 0;
+  st.phase = "reading"; digDraw(id);
+  while (live()) {
+    let j;
+    try { j = await api(`digital/${encodeURIComponent(job)}`); fails = 0; }
+    catch (err) {
+      if (!live()) return;
+      if (err.status === 401) return;
+      if (err.status === 404) { st.phase = "note"; st.error = "That reading is no longer on the server (they are kept for a day). Choose the file again if the recipes are not there."; digDraw(id); return; }
+      if (++fails >= DIG_POLL_FAILS) {
+        st.phase = "note"; st.error = "Can't reach the server to see how the reading is going. It may still be running: reload the page to look again."; digDraw(id); return;
+      }
+      await new Promise((r) => setTimeout(r, DIG_POLL_MS)); continue;   // a failed poll or two is not the end
+    }
+    if (!live()) return;
+    st.job = j;
+    if (j.status === "running") { st.phase = "reading"; digDraw(id); await new Promise((r) => setTimeout(r, DIG_POLL_MS)); continue; }
+    st.seen = j.job;
+    if (j.status === "done") { st.phase = "done"; st.counts = j.counts; digDraw(id); if (st.refresh) st.refresh().catch((e) => toast(e.message)); }
+    else { st.phase = "error"; st.error = j.error || "The reading failed. Nothing was added to the book."; digDraw(id); }
+    return;
+  }
+}
+function digitalPanel(b, id, refresh) {
+  const st = digState(id), btn = $("#dig-btn"), inp = $("#dig-file");
+  st.refresh = refresh;
+  if (b.digital) btn.dataset.again = "1";
+  digDraw(id);
+  const fail = (msg) => { st.phase = "error"; st.error = msg; st.job = null; digDraw(id); };
+  btn.onclick = () => { if (!btn.disabled) inp.click(); };
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; inp.value = "";
+    if (!f || btn.disabled) return;
+    const ext = (f.name.match(/\.([a-z0-9]{1,6})$/i) || [])[1];
+    if (ext && !/^(pdf|epub)$/i.test(ext)) return fail(DIG_NOT_A_BOOK);
+    if (!f.size) return fail("That file is empty.");
+    if (f.size > DIG_MAX) return fail(DIG_TOO_BIG);
+    Object.assign(st, { phase: "sending", pct: 0, name: f.name, error: "", job: null }); digDraw(id);
+    const fd = new FormData(); fd.append("file", f);
+    let r;
+    try { r = await digPost(`${API}/books/${id}/digital`, fd, (p) => { st.pct = p; digDraw(id); }); }
+    catch { r = null; }
+    if (r && r.status === 202 && r.data && r.data.job) { st.job = r.data; return digWatch(id, r.data.job); }
+    if (r && r.status === 401) toast("Your sign-in expired. Reload the page to sign in again.");
+    if (r && r.data && r.data.error) {   // the server's own words, as they are
+      if (r.status === 409 && r.data.job) { st.phase = "idle"; return digWatch(id, r.data.job); }   // already being read: follow that one
+      return fail(r.data.error);
+    }
+    // No JSON: the connection dropped, or a proxy answered (413 too large, 502 or 524 a timeout). The file may still
+    // have arrived and be running, so look before saying it failed.
+    const why = !r ? "The upload was interrupted before it finished."
+      : r.status === 413 ? DIG_TOO_BIG
+      : `The server did not answer properly (HTTP ${r.status}).`;
+    if (r && r.status === 413) return fail(why);
+    try {
+      const cur = (await api(`books/${id}/digital`)).job;
+      if (cur && cur.status === "running") return digWatch(id, cur.job);
+    } catch { /* fall through to the message */ }
+    fail(`${why} Nothing was added to the book. ${DIG_AGAIN}`);
+  };
+  if (st.phase === "sending") return;   // an upload from before the page was drawn again carries on
+  if (st.phase === "reading" && st.job) { digWatch(id, st.job.job); return; }
+  api(`books/${id}/digital`).then(({ job }) => {
+    if (!job || !$("#dig-status") || +$("#dig-status").dataset.book !== id || st.phase === "sending") return;
+    if (job.status === "running") { st.job = job; digWatch(id, job.job); }
+    else if (job.status === "done" && st.seen === job.job && st.counts && !digDismissed(job.job)) { st.job = job; st.phase = "done"; digDraw(id); }
+    else if (job.status === "error" && !digDismissed(job.job)) { st.job = job; st.phase = "error"; st.error = job.error; digDraw(id); }
+  }).catch(() => { /* the reading is shown the next time the page is opened */ });
+}
+
+const RF_HTML = `<input id="rf" type="search" placeholder="Filter recipes" aria-label="Filter recipes" style="max-width:240px">`;
+const mfHTML = (b) => ADMIN && b.made_count != null && b.recipes.length ? `<div class="seg mf" role="group" aria-label="Which recipes">${[
+  ["all", `All ${b.recipes.length}`], ["made", `Made ${b.made_count}`], ["todo", `Not yet made ${b.recipes.length - b.made_count}`]].map(([k, t]) =>
+  `<button type="button" data-f="${k}" aria-pressed="${k === "all"}" class="${k === "all" ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
+const recipesHTML = (b) => b.recipes.length ? `<ul class="rlist" id="rl">${b.recipes.map(recipeRow).join("")}</ul>`
+  : b.kind === "house" ? `<p class="muted">No house recipes yet.${ADMIN ? " Use <em>New recipe</em> to write one down." : ""}</p>`
+  : `<p class="muted">No recipes indexed for this book yet.${ADMIN ? " Use <em>Import index</em> to add the book's index." : ""}</p>`;
+const digRowValue = (b) => `<span class="dig">${DIGITAL[b.digital]}</span>${b.location_path ? "" : ` <span class="muted small">no shelf location</span>`}`;
 async function bookView(id, focus) {
   const b = await api("books/" + id);
   S.bookTitle = b.title; S.bookUid = b.uid; S.bookKind = b.kind; S.bookStatus = b.status;
@@ -413,7 +565,7 @@ async function bookView(id, focus) {
   if (b.isbn) rows.push(["ISBN", esc(b.isbn)]);
   if (b.format) rows.push(["Format", esc(b.format)]);
   if (b.location_path) rows.push(["Location", `<a class="loclink" href="#/?location_id=${encodeURIComponent(b.location_id)}">${PIN_ICON}${esc(b.location_path)}</a>`]);
-  if (ADMIN && DIGITAL[b.digital]) rows.push(["Digital copy", `<span class="dig">${DIGITAL[b.digital]}</span>${b.location_path ? "" : ` <span class="muted small">no shelf location</span>`}`]);
+  if (ADMIN && DIGITAL[b.digital]) rows.push(["Digital copy", digRowValue(b), "digrow"]);
   if (b.signed) rows.push(["", "Signed copy"]);
   if (b.kind === "online") rows.push(["Website", `<a href="https://${esc(b.site)}" target="_blank" rel="noopener">${esc(b.site)} ↗</a>`]);
   if (ADMIN && b.status === "wanted") {
@@ -445,7 +597,7 @@ async function bookView(id, focus) {
           <span class="ratev small muted">${b.rating == null ? "Not rated" : num(b.rating)}</span>
           <button class="link clear" ${b.rating == null ? "hidden" : ""}>Clear</button></div>` : ""}
         ${progressHTML(b)}
-        <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+        <dl id="bfacts">${rows.map(([k, v, i]) => `<dt${i ? ` id="${i}"` : ""}>${k}</dt><dd${i ? ` id="${i}v"` : ""}>${v}</dd>`).join("")}</dl>
         ${b.tags.length ? `<div class="tags">${b.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : ""}
         ${b.description ? `<p class="desc">${esc(b.description)}</p>` : ""}
         ${priv ? `<div class="private">${priv}</div>` : ""}
@@ -457,22 +609,21 @@ async function bookView(id, focus) {
           <button id="wish">Add to a wish list…</button>` : `<button id="shelf" class="${b.status === "out" ? "primary" : ""}">${b.status === "out" ? "Put back on shelf" : "Pulled out"}</button>`}
           <a class="btn" href="#/book/${id}/edit">Edit book</a>
           <a class="btn" href="#/book/${id}/index">Import index</a><button id="addr">Add recipe</button>
-          ${b.status === "wanted" ? "" : `<a class="btn" id="addcap" href="#/recipe/new?book=${id}">Add recipe from photo or text</a>`}</div>` : ""}
+          ${b.status === "wanted" ? "" : `<a class="btn" id="addcap" href="#/recipe/new?book=${id}">Add recipe from photo or text</a>`}
+          ${digCan(b) ? `<button type="button" id="dig-btn">${b.digital ? "Read again" : "Add digital copy"}</button>
+            <input type="file" id="dig-file" accept=".pdf,.epub,application/pdf,application/epub+zip" hidden>` : ""}</div>
+        ${digCan(b) ? `<div id="dig-status" class="digst" role="status" data-book="${id}"></div>` : ""}` : ""}
       </div>
     </div>
     ${S.bookPhotos.length ? `<div class="section-h"><h2>What we've made <span class="muted small">${S.bookPhotos.length}</span></h2></div>
       <div class="photos">${S.bookPhotos.map((p, i) => `<button class="ph" data-i="${i}"><img loading="lazy" src="${esc(p.thumb)}" alt="${esc(p.recipe_name)}">
         <span class="pn">${esc(p.recipe_name)}</span><span class="pd">${fmtDay(p.taken_on)}${p.recipe_page ? " · p. " + esc(p.recipe_page) : ""}</span></button>`).join("")}</div>` : ""}
-    <div class="section-h"><h2>Recipes <span class="muted small">${b.recipes.length || ""}</span></h2>
-      ${b.recipes.length > 12 ? `<input id="rf" type="search" placeholder="Filter recipes" aria-label="Filter recipes" style="max-width:240px">` : ""}</div>
-    ${ADMIN && b.made_count != null && b.recipes.length ? `<div class="seg mf" role="group" aria-label="Which recipes">${[
-      ["all", `All ${b.recipes.length}`], ["made", `Made ${b.made_count}`], ["todo", `Not yet made ${b.recipes.length - b.made_count}`]].map(([k, t]) =>
-      `<button type="button" data-f="${k}" aria-pressed="${k === "all"}" class="${k === "all" ? "on" : ""}">${t}</button>`).join("")}</div>` : ""}
-    ${b.recipes.length ? `<ul class="rlist" id="rl">${b.recipes.map(recipeRow).join("")}</ul>`
-      : b.kind === "house" ? `<p class="muted">No house recipes yet.${ADMIN ? " Use <em>New recipe</em> to write one down." : ""}</p>`
-      : `<p class="muted">No recipes indexed for this book yet.${ADMIN ? " Use <em>Import index</em> to add the book's index." : ""}</p>`}
+    <div class="section-h" id="rhead"><h2>Recipes <span class="muted small" id="rcount">${b.recipes.length || ""}</span></h2>
+      ${b.recipes.length > 12 ? RF_HTML : ""}</div>
+    <div id="mfwrap">${mfHTML(b)}</div>
+    <div id="rbody">${recipesHTML(b)}</div>
     ${ADMIN ? `<div id="dinners"></div>` : ""}`;
-  const rf = $("#rf");
+  let rf = $("#rf");
   let madeFilter = "all";  // All / Made / Not yet made (editors), combined with the text filter
   const applyFilter = () => {
     const q = rf ? fold(rf.value.trim()) : "";
@@ -482,12 +633,16 @@ async function bookView(id, focus) {
       li.classList.toggle("hidden", !(text && made));
     });
   };
-  if (rf) rf.oninput = applyFilter;
-  $$(".mf button").forEach((btn) => btn.onclick = () => {
-    madeFilter = btn.dataset.f;
-    $$(".mf button").forEach((x) => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
-    applyFilter();
-  });
+  const bindFilters = () => {
+    rf = $("#rf");
+    if (rf) rf.oninput = applyFilter;
+    $$(".mf button").forEach((btn) => btn.onclick = () => {
+      madeFilter = btn.dataset.f;
+      $$(".mf button").forEach((x) => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
+      applyFilter();
+    });
+  };
+  bindFilters();
   const hit = focus && $(`#rl li[data-id="${+focus}"]`);  // arrived from the Cook page: show which recipe
   if (hit) { hit.classList.add("hl"); hit.scrollIntoView({ block: "center" }); }
   refocus();
@@ -502,17 +657,38 @@ async function bookView(id, focus) {
   if ($("#wish")) $("#wish").onclick = () => wishDialog(b);
   if ($("#bought")) $("#bought").onclick = () => boughtDialog(b);
   dinnersPanel(b);
-  $$("#rl li").forEach((li) => {
-    const r = b.recipes.find((x) => x.id === +li.dataset.id);
+  const bindRows = (cur) => $$("#rl li").forEach((li) => {
+    const r = cur.recipes.find((x) => x.id === +li.dataset.id);
     $(".want", li).onclick = () => busy($(".want", li), async () => {
       await api("recipes/" + r.id, { method: "PUT", body: { want_to_try: !r.want_to_try } });
       r.want_to_try = !r.want_to_try; const b2 = $(".want", li);
       b2.classList.toggle("on", !!r.want_to_try); b2.textContent = r.want_to_try ? "★" : "☆"; b2.setAttribute("aria-pressed", !!r.want_to_try);
     });
-    $(".edit", li).onclick = () => b.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
+    $(".edit", li).onclick = () => cur.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
       : recipeDialog(r, id, () => bookView(id));
     $(".pho", li).onclick = () => photoDialog(r, () => bookView(id));
   });
+  bindRows(b);
+  // After a digital import: the recipes, their count, the made filter and the Digital copy row are drawn again from the
+  // server, and nothing else is touched (what is typed in the filter, the made filter, an open dialog, the photos).
+  const refresh = async () => {
+    const b2 = await api("books/" + id);
+    const here = $("#dig-status");
+    if (!$("#rbody") || !here || +here.dataset.book !== id) return;   // the page changed while it was asked
+    S.bookPhotos = b2.photos || S.bookPhotos;
+    $("#rbody").innerHTML = recipesHTML(b2);
+    $("#rcount").textContent = b2.recipes.length || "";
+    $("#mfwrap").innerHTML = mfHTML(b2);
+    if (!$("#rf") && b2.recipes.length > 12) $("#rhead").insertAdjacentHTML("beforeend", RF_HTML);
+    bindFilters(); applyFilter(); bindRows(b2);
+    if (DIGITAL[b2.digital]) {
+      if ($("#digrowv")) $("#digrowv").innerHTML = digRowValue(b2);
+      else $("#bfacts").insertAdjacentHTML("beforeend", `<dt id="digrow">Digital copy</dt><dd id="digrowv">${digRowValue(b2)}</dd>`);
+    }
+    if ($("#dig-btn")) { $("#dig-btn").textContent = b2.digital ? "Read again" : "Add digital copy"; if (b2.digital) $("#dig-btn").dataset.again = "1"; }
+    b.digital = b2.digital;
+  };
+  if (digCan(b)) digitalPanel(b, id, refresh);
 }
 
 /* ---------- ask (natural-language search) ---------- */
@@ -1787,7 +1963,7 @@ async function moreView() {
 const OPS = { "edit": "Edit", "index import": "Index import", "Eat Your Books import": "Eat Your Books import",
   "ingredient import": "Ingredient import", "ingredient zip import": "Ingredient zip import", "ingredient tag delete": "Ingredient tag removed",
   "links from websites": "Links from websites", "fetch details": "Fetched details", "merge": "Merged garbled duplicates",
-  "JSON import": "JSON import", "reorder shelves": "Reordered shelves", "undo": "Undo", "MCP": "Claude (MCP)" };
+  "JSON import": "JSON import", "digital-import": "Digital cookbook read", "reorder shelves": "Reordered shelves", "undo": "Undo", "MCP": "Claude (MCP)" };
 const whenUTC = (at) => { const t = new Date(String(at).replace(" ", "T") + "Z"); return isNaN(t) ? at : t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
 async function changesView(params) {
   const f = { book: params.get("book") || "", actor: params.get("actor") || "" };

@@ -471,6 +471,13 @@ form.redit h2 { margin: 12px 0 0; }
 .capnote label.chk { margin-top: 10px; }
 .capnote p { margin: 6px 0 0; }
 
+/* digital copy (book page, editors): the sending and reading progress, and the result of reading a file */
+.digst { margin: 0 0 14px; max-width: 560px; font-size: .92rem; }
+.digst:empty { display: none; }
+.digst progress { display: block; width: 100%; max-width: 360px; height: 8px; margin: 6px 0; accent-color: var(--ok); }
+.digst.err { color: var(--accent); }
+.digst.ok { border-left: 3px solid var(--ok); padding: 6px 12px; background: var(--card); border-radius: 0 8px 8px 0; }
+
 /* Phones: every control is at least a 44 x 44 px target (WCAG 2.5.5). tests/test_tap_targets.py checks the book page
    and the house recipe page at 360 px; keep this block last so it wins over the denser desktop sizes above. */
 @media (max-width: 640px) {

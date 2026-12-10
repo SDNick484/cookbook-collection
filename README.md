@@ -183,6 +183,9 @@ afterwards, the setting only names a new one) and can't be deleted or shelved.
   timer per step, and can keep the phone's screen on while it's open. Printing it (the browser's Print) gives a clean
   page: the title, the servings as you've scaled them, the ingredients at that scale and the steps, without the
   buttons, timers or ticks.
+- **Ingredient checklist:** tap an ingredient to tick it off (**Clear ticks** unticks them all). The ticks live only in
+  that browser's local storage, for the one recipe, and are forgotten after 12 hours or when the ingredients change;
+  nothing is sent to the server, so anyone who can see the recipe can use it.
 - **Who sees it:** the house book is **members only**: only someone signed in (the editors behind Access) sees it or its
   recipes. It is left out of every public view, the public search, the public MCP and every public count. Every book
   has a **Visible to** setting (Everyone / Signed-in members only) on its edit page, so you can publish the house book,

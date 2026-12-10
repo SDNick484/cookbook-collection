@@ -1911,7 +1911,7 @@ def export_json():
                                                       (b["id"],))]
         for r in b["recipes"]:
             r["ingredients"] = tags.get(r["id"], [])
-            doc = house.export_detail(db(), r["id"])  # ingredients and steps of a house recipe; absent otherwise
+            doc = house.export_detail(db(), r["id"])  # any recipe's ingredients and steps; absent when it has none
             if doc:
                 r["detail"] = doc
         photos = {}  # file names in DATA_DIR/photos

@@ -258,6 +258,44 @@ def test_house_recipe_edit_round_trip(c):
     assert recipe_rows(rid) == original
 
 
+def test_editing_details_on_an_ordinary_recipe_undoes_both_ways(c):
+    """Details added to a recipe that had none, then changed, then cleared: each change is one row of the history
+    ("recipe", not "house recipe"), and undoing each puts back exactly what was there, removing or restoring."""
+    bid = new_book(c, "Detail Undo Book")
+    rid = new_recipe(c, bid, "Braised leeks", heading="Veg")
+    uid = recipe_rows(rid)["uid"]
+    bare = recipe_rows(rid)
+    assert bare["detail"] is None and bare["lines"] == []
+    first = {"ingredients": [{"quantity": "3", "item": "leeks"}, {"item": "stock", "section": "Liquid"}],
+             "steps": ["Sear.", {"text": "Braise.", "timer_minutes": 30}], "description": "Soft leeks", "methods": ["braise"]}
+    assert c.put(f"/admin/api/recipes/{rid}/details", json=first).status_code == 200
+    added = last_change()
+    assert (added["entity"], added["action"], added["entity_uid"]) == ("recipe", "update", uid)
+    with_details = recipe_rows(rid)
+    assert [x["item"] for x in with_details["lines"]] == ["leeks", "stock"] and with_details["detail"]["description"]
+    # edited: lines replaced, a step dropped
+    assert c.put(f"/admin/api/recipes/{rid}/details", json={"ingredients": [{"item": "shallots"}],
+                                                            "steps": ["Braise."]}).status_code == 200
+    edited_row = last_change()
+    edited = recipe_rows(rid)
+    assert edited["lines"][0]["item"] == "shallots" and len(edited["steps"]) == 1
+    # cleared: the details are gone
+    assert c.put(f"/admin/api/recipes/{rid}/details", json={"ingredients": [], "steps": []}).status_code == 200
+    cleared_row = last_change()
+    assert recipe_rows(rid)["detail"] is None and recipe_rows(rid)["lines"] == [] and recipe_rows(rid)["steps"] == []
+    entry = c.get("/admin/api/changes?limit=1").get_json()["changes"][0]
+    assert entry["entity"] == "recipe" and entry["entity_uid"] == uid and entry["action"] == "update"
+    # undo the clear: the edited details come back
+    assert undo(c, cleared_row["id"]).status_code == 200
+    assert recipe_rows(rid) == edited
+    # undo the edit: the first save's details come back
+    assert undo(c, edited_row["id"]).status_code == 200
+    assert recipe_rows(rid) == with_details
+    # undo the first save: details are removed, and the recipe is the index entry it was
+    assert undo(c, added["id"]).status_code == 200
+    assert recipe_rows(rid) == bare
+
+
 def test_deleted_photos_are_named_as_not_restorable(c):
     bid = new_book(c, "Photo Book")
     rid = new_recipe(c, bid, "Grilled peaches")

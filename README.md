@@ -206,7 +206,14 @@ afterwards, the setting only names a new one) and can't be deleted or shelved.
   # {"uid", "title", "book": {...}, "updated_at", "detail": {...}, "ingredients": [...], "steps": [...]}
   ```
   `GET …/house` gives the house book's id and uid; `GET …/recipes/by-uid/<uid>` returns any recipe the caller may see.
-- **Backups:** the JSON export carries each house recipe's `detail` (with its ingredients and steps), and the importer
+- **Ingredients and steps for a recipe in another book:** a recipe in an ordinary book (an online one too) can have them
+  as well, typed by an editor. Open the recipe's page (the ✎ edit dialog on the book page links to it) and tap **Edit**
+  (**Add ingredients and steps** when it has none). It is the house recipe editor, except that the name, index heading
+  and page stay as they are (edit those from the book) and there is no **Delete**. Clearing every ingredient and step
+  removes the details. It is one change in **Recent changes**, so it can be undone. Only editors ever see these: the
+  public catalog, public search and the public MCP show such a recipe as name, heading and page, as before.
+  `PUT /admin/api/recipes/<id>/details` takes the same JSON as the house route.
+- **Backups:** the JSON export carries every recipe's `detail` (with its ingredients and steps) that has one, in any book, and the importer
   restores it. A restore maps the file's house book onto this catalog's own, and `--replace` never deletes it.
 
 | Variable | Default | Meaning |

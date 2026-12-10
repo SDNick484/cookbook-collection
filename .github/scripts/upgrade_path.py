@@ -165,6 +165,10 @@ def verify(old_data, new_data, base, health, log_text):
     check(set(WANT_COLS) <= book_cols, "books gained the wanted columns")
     check(count(new, "books", "WHERE exact_edition <> 0") == 0 and count(new, "books", "WHERE target_cents IS NOT NULL") == 0,
           "no old book is on 'this edition only' or has a target price")
+    check("digital" in book_cols and count(new, "books", "WHERE digital IS NOT NULL") == 0,
+          "books gained the digital column, empty for every old book")
+    check("digital" not in {r[1] for r in old.execute("PRAGMA table_info(books)")},
+          "the old database had no digital column")
     offer_cols = [r[1] for r in new.execute("PRAGMA table_info(want_offers)")]
     check(offer_cols[:1] == ["book_id"] and "checked_at" in offer_cols and count(new, "want_offers") == 0,
           "the want_offers table was added, empty")

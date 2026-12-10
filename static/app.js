@@ -5,7 +5,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const view = $("#view");
-const S = { facets: null, q: "", cuisine: "", tag: "", author: "", publisher: "", ingredient: "", location_id: "", sort: "author", editor: ADMIN, ingredients: null, askThread: [], askDraft: "", askLeft: 5 };
+const S = { facets: null, q: "", cuisine: "", tag: "", author: "", publisher: "", ingredient: "", location_id: "", digital: "", sort: "author", editor: ADMIN, ingredients: null, askThread: [], askDraft: "", askLeft: 5 };
 
 async function api(path, opts = {}) {
   const o = { headers: {}, ...opts };
@@ -171,7 +171,7 @@ async function route() {
     if (path === "eyb" && ADMIN) return await eybView();
     if (path === "links" && ADMIN) return await linksView();
     if (path === "changes" && ADMIN) return await changesView(new URLSearchParams(qs));
-    if (qs) { const p = new URLSearchParams(qs); for (const k of ["q", "cuisine", "tag", "author", "publisher", "ingredient", "location_id"]) S[k] = p.get(k) || ""; if (p.get("sort")) S.sort = p.get("sort"); }
+    if (qs) { const p = new URLSearchParams(qs); for (const k of ["q", "cuisine", "tag", "author", "publisher", "ingredient", "location_id", "digital"]) S[k] = p.get(k) || ""; if (p.get("sort")) S.sort = p.get("sort"); }
     else { S.author = S.publisher = ""; }
     return await homeView();
   } catch (e) {
@@ -219,6 +219,8 @@ async function homeView() {
       <select id="tag" aria-label="Tag">${opt(f.tags, S.tag, "Tag")}</select>
       ${shelves.length ? `<select id="location_id" aria-label="Location"><option value="">Location</option>${shelves.map((l) =>
         `<option value="${l.id}" ${String(l.id) === String(S.location_id) ? "selected" : ""}>${"\u00a0\u00a0".repeat(l.depth)}${esc(l.name)} (${l.n})</option>`).join("")}</select>` : ""}
+      ${ADMIN ? `<select id="digital" aria-label="Digital copy"><option value="">Digital copy</option><option value="any" ${S.digital === "any" ? "selected" : ""}>Any digital copy</option>${Object.entries(DIGITAL).map(([k, t]) =>
+        `<option value="${k}" ${k === S.digital ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
       <select id="sort" aria-label="Sort">
         <option value="author">By author</option><option value="title">By title</option><option value="added">Recently added</option>
         ${ADMIN ? `<option value="cooked">Most cooked</option><option value="rating">Top rated</option>` : ""}
@@ -236,6 +238,7 @@ async function homeView() {
     const seq = ++loadSeq;
     const p = new URLSearchParams();
     for (const k of ["q", "cuisine", "tag", "author", "publisher", "location_id", "sort"]) if (S[k]) p.set(k, S[k]);
+    if (ADMIN && S.digital) p.set("digital", S.digital);
     if (S.ingredient) p.set("ingredient", S.ingredient);
     const rp = new URLSearchParams({ limit: 60 });
     for (const k of ["q", "cuisine", "tag", "publisher", "location_id", "ingredient"]) if (S[k]) rp.set(k, S[k]);
@@ -254,6 +257,7 @@ async function homeView() {
     if (S.tag) chips.push(`<button class="chip x" data-clear="tag" aria-label="Remove filter: ${esc(S.tag)}">${esc(S.tag)}</button>`);
     const shelf = S.location_id && shelves.find((l) => String(l.id) === String(S.location_id));
     if (shelf) chips.push(`<button class="chip x" data-clear="location_id" aria-label="Remove filter: ${esc(shelf.path)}">${esc(shelf.path)}</button>`);
+    if (ADMIN && S.digital) chips.push(`<button class="chip x" data-clear="digital" aria-label="Remove filter: ${esc(S.digital === "any" ? "any digital copy" : DIGITAL[S.digital] || S.digital)}">${esc(S.digital === "any" ? "Digital copy" : DIGITAL[S.digital] || S.digital)}</button>`);
     if (S.ingredient) chips.push(`<button class="chip x" data-clear="ingredient" aria-label="Remove filter: uses ${esc(S.ingredient.toLowerCase())}">Uses ${esc(S.ingredient.toLowerCase())}</button>`);
     const nb = bk.books.length === bk.total ? `${bk.total} books` : bk.books.length ? `${bk.books.length} of ${bk.total} books` : "No matching books";
     $("#summary").innerHTML = `<span>${rc.count ? `${rc.count.toLocaleString()} recipe${rc.count > 1 ? "s" : ""} · ` : ""}${nb}</span>${chips.join("")}`;
@@ -309,7 +313,7 @@ async function homeView() {
       <a class="card" href="#/book/${b.id}">${coverHTML(b)}
         <div class="meta"><div class="ttl">${esc(b.title)}</div><div class="by">${esc(byline(b))}</div>
         ${b.location_path ? `<div class="loc" title="${esc(b.location_path)}">${PIN_ICON}<span>${esc(b.location_path)}</span></div>` : ""}
-        ${ADMIN && b.rating != null ? starsHTML(b.rating) : ""}${progressHTML(b)}</div></a>`).join("")
+        ${digitalBadge(b)}${ADMIN && b.rating != null ? starsHTML(b.rating) : ""}${progressHTML(b)}</div></a>`).join("")
       : (rc.count ? "" : `<div class="empty">Nothing matches.${ADMIN && S.features && S.features.ask && S.q ? ` <a id="ask-instead" href="#/ask">Ask instead →</a>` : ""}</div>`);
     // A keyword search is a new topic: start a fresh thread, unless a question is still being answered.
     if ($("#ask-instead")) $("#ask-instead").onclick = () => {
@@ -318,7 +322,7 @@ async function homeView() {
     };
   };
   $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; load(); }, 220));
-  for (const k of ["cuisine", "tag", "sort", "location_id"]) if ($("#" + k)) $("#" + k).onchange = (e) => { S[k] = e.target.value; load(); };
+  for (const k of ["cuisine", "tag", "sort", "location_id", "digital"]) if ($("#" + k)) $("#" + k).onchange = (e) => { S[k] = e.target.value; load(); };
   $$(".ing").forEach((b) => b.onclick = () => {
     S.ingredient = S.ingredient === b.dataset.ing ? "" : b.dataset.ing;
     $$(".ing").forEach((x) => { x.classList.toggle("on", x.dataset.ing === S.ingredient); x.setAttribute("aria-pressed", x.dataset.ing === S.ingredient); });
@@ -329,6 +333,9 @@ async function homeView() {
 }
 
 /* ---------- book ---------- */
+// books.digital: the file we hold a copy of (editors only: the server sends it to nobody else).
+const DIGITAL = { pdf: "PDF", epub: "EPUB", kindle: "Kindle" };
+const digitalBadge = (b) => ADMIN && DIGITAL[b.digital] ? `<div class="dig-row"><span class="dig" title="We have a digital copy: ${DIGITAL[b.digital]}">${DIGITAL[b.digital]}</span></div>` : "";
 const STATUS = { owned: "On the shelf", out: "Off the shelf", loaned: "Loaned out", gone: "No longer owned", wanted: "Want to buy" };
 const fmtDay = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
 // Same folding as the server's fold(): "creme" finds "Crème", "oeufs" finds "Œufs".
@@ -406,6 +413,7 @@ async function bookView(id, focus) {
   if (b.isbn) rows.push(["ISBN", esc(b.isbn)]);
   if (b.format) rows.push(["Format", esc(b.format)]);
   if (b.location_path) rows.push(["Location", `<a class="loclink" href="#/?location_id=${encodeURIComponent(b.location_id)}">${PIN_ICON}${esc(b.location_path)}</a>`]);
+  if (ADMIN && DIGITAL[b.digital]) rows.push(["Digital copy", `<span class="dig">${DIGITAL[b.digital]}</span>${b.location_path ? "" : ` <span class="muted small">no shelf location</span>`}`]);
   if (b.signed) rows.push(["", "Signed copy"]);
   if (b.kind === "online") rows.push(["Website", `<a href="https://${esc(b.site)}" target="_blank" rel="noopener">${esc(b.site)} ↗</a>`]);
   if (ADMIN && b.status === "wanted") {
@@ -1272,6 +1280,8 @@ function bookForm(b = {}) {
     <label class="f">Cuisine<input name="cuisine" list="dl-cuisine" value="${esc(b.cuisine)}"></label>
     <label class="f">ISBN<input name="isbn" inputmode="numeric" value="${esc(b.isbn)}"></label>
     <label class="f">Format<input name="format" list="dl-format" value="${esc(b.format)}"></label>
+    <label class="f">Digital copy<select name="digital"><option value="">None</option>${Object.entries(DIGITAL).map(([k, t]) =>
+      `<option value="${k}" ${b.digital === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <datalist id="dl-format"><option value="Hardcover"><option value="Paperback"><option value="Spiral-bound"><option value="Ebook"></datalist>
     <label class="f full">Tags <span class="small">(comma separated)</span><input name="tags" list="dl-tags" value="${esc((b.tags || []).join(", "))}"></label>
     <label class="f full">Description <span class="small">(public)</span><textarea name="description">${esc(b.description)}</textarea></label>

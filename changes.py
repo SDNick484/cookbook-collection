@@ -198,7 +198,8 @@ def fingerprint(kind, s):
     f = {k: v for k, v in fields(kind, s).items() if k not in VOLATILE[kind]}
     if kind == "book":  # columns added after a change was recorded (wanted.py): unset, they aren't a change
         import wanted
-        f = {k: v for k, v in f.items() if not (k in wanted.COLS and v == wanted.UNSET.get(k))}
+        f = {k: v for k, v in f.items() if not (k in wanted.COLS and v == wanted.UNSET.get(k))
+             and not (k == "digital" and v is None)}  # books.digital (app.migrate_digital): the same
     if kind == "recipe":
         f["book_uid"] = s["book_uid"]
     raw = json.dumps(f, sort_keys=True, ensure_ascii=False, default=str)
@@ -706,7 +707,7 @@ def undo(con, rows, actor=None):
 FIELD = {"title": "title", "subtitle": "subtitle", "isbn": "ISBN", "publisher": "publisher", "year": "year",
          "cuisine": "cuisine", "format": "format", "description": "description", "location_id": "shelf",
          "status": "status", "loaned_to": "loaned to", "private_notes": "private notes", "needs_review": "review note",
-         "rating": "rating", "visibility": "visibility", "authors": "authors", "tags": "tags", "eyb_title": "EYB title",
+         "rating": "rating", "visibility": "visibility", "digital": "digital copy", "authors": "authors", "tags": "tags", "eyb_title": "EYB title",
          "eyb_status": "EYB status", "out_since": "out since", "site": "site", "name": "name", "heading": "heading",
          "page": "page", "notes": "notes", "last_made": "last made", "url": "link", "detail": "details",
          "lines": "ingredients", "steps": "steps", "parent_id": "place", "sort_order": "position", "source": "source",

@@ -105,6 +105,33 @@ def test_visibility_is_validated(c):
             con.close()
 
 
+def test_digital_copy_is_editor_only(c, monkeypatch):
+    """books.digital (pdf, epub, kindle) is for editors: no public JSON route, facet, export field or public MCP
+    tool carries it, even for a book that is public."""
+    r = c.post("/admin/api/books", json={"title": "Zzfile Cookbook", "digital": "epub"})
+    bid, buid = r.json["id"], r.json["uid"]
+    assert c.get(f"/admin/api/books/{bid}").json["digital"] == "epub"  # the editor sees it
+    assert next(b for b in c.get("/admin/api/books?q=Zzfile").json["books"] if b["id"] == bid)["digital"] == "epub"
+    assert c.get(f"/api/books/{bid}").status_code == 200  # public, and carries nothing about a file
+    for body in (c.get(f"/api/books/{bid}").json, c.get(f"/api/books/by-uid/{buid}").json,
+                 c.get("/api/books?q=Zzfile").json, c.get("/api/facets").json,
+                 c.get("/api/books?digital=epub").json):
+        assert "digital" not in json.dumps(body) and "epub" not in json.dumps(body)
+    # the public list ignores the filter (editor-only) rather than narrowing by it
+    assert len(c.get("/api/books?digital=epub").json["books"]) == len(c.get("/api/books").json["books"])
+    assert c.get("/api/books?digital=junk").status_code == 200
+    # an anonymous caller can't write it
+    assert c.put(f"/admin/api/books/{bid}", json={"digital": "pdf"}, environ_base=ANON).status_code == 401
+    # the public MCP never carries it; the private one may
+    seen = json.dumps([mcp(c, "get_book", {"book_id": bid}), mcp(c, "search_books", {"query": "Zzfile"}),
+                       mcp(c, "search_books", {"query": "Zzfile", "fields": ["digital"]}), mcp(c, "list_categories", {})])
+    assert "digital" not in seen and "epub" not in seen
+    monkeypatch.setattr(MC, "MCP_TOKEN", "tok")
+    mine = mcp(c, "get_book", {"book_id": bid}, token="tok")["structuredContent"]
+    assert mine["digital"] == "epub"
+    c.delete(f"/admin/api/books/{bid}")
+
+
 def test_house_title_from_env_on_a_new_catalog(monkeypatch, tmp_path):
     monkeypatch.setattr(H, "HOUSE_BOOK_TITLE", "Recettes de la maison")
     monkeypatch.setattr(A, "DATA_DIR", tmp_path)

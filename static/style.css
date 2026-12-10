@@ -141,6 +141,10 @@ button:disabled { opacity: .5; cursor: default; }
 .card .loc { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: .78rem; color: var(--muted); min-width: 0; }
 .card .loc svg { flex: none; }
 .card .loc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Digital copy badge (PDF, EPUB, Kindle): editors only. */
+.dig { display: inline-block; padding: 0 7px; border: 1px solid var(--muted); border-radius: 4px; font-size: .7rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--muted); line-height: 1.5; }
+.dig-row { margin-top: 4px; }
 /* Progress through a book ("made 12 of 140"): editors only. */
 .prog { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: .78rem; color: var(--muted); }
 .prog .bar { flex: 1; max-width: 140px; height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }

@@ -211,6 +211,37 @@ def test_book_rating(c):
         c.delete(f"/admin/api/books/{x}")
 
 
+def test_book_digital_is_validated_and_filtered(c):
+    one = c.post("/admin/api/books", json={"title": "Digital One", "digital": "pdf"}).json["id"]
+    two = c.post("/admin/api/books", json={"title": "Digital Two"}).json["id"]
+    assert c.get(f"/admin/api/books/{one}").json["digital"] == "pdf" and c.get(f"/admin/api/books/{two}").json["digital"] is None
+    assert A.DIGITAL_KINDS == ("pdf", "epub", "kindle")
+    for kind in A.DIGITAL_KINDS:  # every allowed value; case and spacing don't matter
+        assert c.put(f"/admin/api/books/{two}", json={"digital": f" {kind.upper()} "}).json["digital"] == kind
+        assert two in [b["id"] for b in c.get(f"/admin/api/books?digital={kind}").json["books"]]
+        assert (one in [b["id"] for b in c.get(f"/admin/api/books?digital={kind}").json["books"]]) == (kind == "pdf")
+    # junk is a 400 and changes nothing
+    for bad in ("mobi", "PDF EPUB", 7, True, ["pdf"], {"a": 1}):
+        r = c.put(f"/admin/api/books/{two}", json={"digital": bad})
+        assert r.status_code == 400, bad
+    assert c.post("/admin/api/books", json={"title": "Digital Bad", "digital": "mobi"}).status_code == 400
+    assert c.get(f"/admin/api/books/{two}").json["digital"] == "kindle"
+    # the filter: "any" is every book with a file, a kind is just that kind, junk is a 400
+    assert {b["id"] for b in c.get("/admin/api/books?digital=any").json["books"]} == {one, two}
+    assert c.put(f"/admin/api/books/{two}", json={"digital": "epub"}).status_code == 200
+    assert [b["id"] for b in c.get("/admin/api/books?digital=epub").json["books"]] == [two]
+    assert [b["id"] for b in c.get("/admin/api/books?digital=pdf").json["books"]] == [one]
+    assert c.put(f"/admin/api/books/{two}", json={"digital": "kindle"}).status_code == 200
+    assert c.get("/admin/api/books?digital=mobi").status_code == 400
+    # a book that is only a file is an ordinary catalog book: no shelf location, no new status
+    assert c.get(f"/admin/api/books/{two}").json["status"] == "owned" and c.get(f"/admin/api/books/{two}").json["location_id"] is None
+    # an empty value clears it, which is what the editor's form sends for "None"
+    assert c.put(f"/admin/api/books/{two}", json={"digital": ""}).json["digital"] is None
+    assert [b["id"] for b in c.get("/admin/api/books?digital=any").json["books"]] == [one]
+    for x in (one, two):
+        c.delete(f"/admin/api/books/{x}")
+
+
 def test_recipes_and_index_import(c):
     bid = c.post("/admin/api/books", json={"title": "Index Book"}).json["id"]
     text = "Chicken\n  roast, 42\n  braised, 50\nBraised Fennel, 255\n"

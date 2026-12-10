@@ -140,6 +140,33 @@ def test_book_update_round_trip_restores_identical_rows(c):
     assert last_change()["undo_of"] == ch["id"] and last_change()["op"] == "undo"
 
 
+def test_digital_copy_is_recorded_in_words_and_undoes(c):
+    bid = new_book(c, "File Only Kitchen")
+    original = book_rows(bid)
+    assert original["digital"] is None
+    assert c.put(f"/admin/api/books/{bid}", json={"digital": "epub"}).status_code == 200
+    ch = last_change()
+    assert json.loads(ch["before"])["digital"] is None and json.loads(ch["after"])["digital"] == "epub"
+    assert book_rows(bid)["digital"] == "epub"
+    listed = next(r for r in c.get("/admin/api/changes").json["changes"] if r["id"] == ch["id"])
+    assert "digital copy" in json.dumps(listed) and "epub" in json.dumps(listed)
+    assert undo(c, ch["id"]).status_code == 200
+    assert book_rows(bid) == original
+
+
+def test_an_old_change_still_undoes_after_the_digital_column_arrives(c):
+    """A snapshot written before books.digital existed has no such key: its fingerprint must still match the row."""
+    bid = new_book(c, "Older Entry Kitchen")
+    assert c.put(f"/admin/api/books/{bid}", json={"cuisine": "Thai"}).status_code == 200
+    ch = last_change()
+    after = json.loads(ch["after"])
+    state = C.book_state(A.connect(), bid)
+    now = C.fingerprint("book", state)
+    del state["row"]["digital"]  # what the same row looked like when the change was recorded
+    assert C.fingerprint("book", state) == now
+    assert after["cuisine"] == "Thai"
+
+
 def test_recipe_update_round_trip(c):
     bid = new_book(c, "Recipe Edits")
     rid = new_recipe(c, bid, "Braised fennel", heading="Fennel")

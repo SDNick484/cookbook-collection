@@ -247,7 +247,7 @@ def _init_db_locked():
     global HAS_FTS
     con = connect()
     con.executescript(SCHEMA)
-    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted
+    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted, digital
     online.migrate(con)
     house.migrate(con)  # after online: books.kind must exist
     wanted.migrate(con)
@@ -261,6 +261,7 @@ def _init_db_locked():
     photos.migrate(con)
     ask.migrate(con)
     capture.migrate(con)  # no schema: the folder captured photos wait in
+    digital.migrate(con)  # no schema: the folder uploads wait in, and the imports a restart ended (after scan)
     changes.migrate(con)  # the change history; prunes rows older than CHANGES_KEEP_DAYS
     migrate_uids(con)
     migrate_digital(con)
@@ -1966,6 +1967,6 @@ else:
     import ask  # noqa: E402,F401 — AI search
     import house  # noqa: E402,F401 — house recipes
     import capture  # noqa: E402,F401 — start a house recipe from photos or pasted text
-    import digital  # noqa: E402,F401 — the text of PDF and EPUB cookbooks
+    import digital  # noqa: E402,F401 — PDF and EPUB cookbooks, and importing them
     import changes  # noqa: E402 — the change history and undo (Recent changes)
     init_db()

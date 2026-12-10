@@ -1,9 +1,9 @@
-"""Read the text of a digital cookbook, a PDF or a DRM-free EPUB, and cut it into chunks for the model.
+"""Read a digital cookbook, a PDF or a DRM-free EPUB, and import its recipes into a book of the catalog.
 
-Pure functions: no routes, no database, no model call. read_book(path) gives the book as sections of lines in
-book order (one section per PDF page, or per document of an EPUB), each line with the book page it is on where the
-file says; chunks(book) cuts that into overlapping pieces, always the same pieces for the same file. Anything that
-can't be read raises DigitalError, whose text is meant for the editor.
+Two parts. First the reader, pure functions: no routes, no database, no model call. read_book(path) gives the book as
+sections of lines in book order (one section per PDF page, or per document of an EPUB), each line with the book page
+it is on where the file says; chunks(book) cuts that into overlapping pieces, always the same pieces for the same
+file. Anything that can't be read raises DigitalError, whose text is meant for the editor.
 
 The file is untrusted. Every size is bounded by the constants below, and bytes are counted as they are unpacked
 rather than believed from a header. Nothing is ever extracted or written to disk: an EPUB is read in memory, and
@@ -12,17 +12,40 @@ none of the app's environment, which holds secrets.
 
 PDF text is pdftotext's reading order, not `-layout`: that keeps the columns of a page side by side, so an
 ingredient list comes out mixed line by line with the method next to it.
+
+Then the import job ("the import job" below, to the end): the model reads each chunk in the background, the recipes
+are matched to the book's index rows, and everything is written in one transaction. Its section says how.
 """
-import mmap, os, posixpath, re, resource, struct, subprocess, threading, time, zipfile, zlib
+import argparse, contextlib, fcntl, hashlib, json, mmap, os, posixpath, re, resource, secrets, sqlite3, struct, subprocess
+import sys, threading, time, zipfile, zlib
 from bisect import bisect_right
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import unquote
 from xml.parsers import expat
 
+if __name__ == "__main__":  # the command line (main, at the end of the file)
+    _db = Path(os.environ.get("DATA_DIR") or Path(__file__).resolve().parent / "data") / "cookbooks.db"
+    if not _db.exists():  # importing app would create, and seed, a database that isn't there
+        print(f"digital: no database at {_db}. Set DATA_DIR to the app's data folder.", file=sys.stderr)
+        sys.exit(1)
+    import app  # noqa: F401
+    import digital  # the module app.py imported; this copy stops here, or its routes would be registered twice
+    sys.exit(digital.main())
+
+import app as core  # first: it imports every module in its own order, this one and capture among them
 import capture
-from app import fold
+import changes
+import house
+import scan
+from app import app, clean, db, editor_required, fold, make_err, page_sort
+
+from flask import g, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.formparser import parse_form_data
 
 # ---- limits on the file
 MAX_MEMBERS = 5000                     # files in an EPUB
@@ -793,3 +816,634 @@ def chunks(book):
         out.append(Chunk(tuple(lines[lo:cut]), overlap))
         lo = cut
     return out
+
+
+# ======================================================== the import job
+# POST a file against a book -> the file is read into chunks and deleted -> a thread sends each chunk to the model ->
+# the recipes are merged, matched to the book's index rows and written in one transaction, or not at all.
+#
+# Rows. The job is a photo_jobs parent with status 'digital' (scan.PARENT_STATUSES): `rows` is JSON about the file and,
+# once it is done, the counts; `error` says why it failed; with neither it is still running, if its process is alive
+# (`owner`, scan.owner_alive). A child row per chunk (page_no 1..n) is 'queued', 'running', 'done' or 'error' like a
+# scan page, plus two that cost no model call today and so aren't counted by pages_today(): 'reused' (its result came
+# from an earlier upload of the same file) and 'unsent' (the job ended before its turn). Queued chunks do count while
+# the job runs, so two jobs can't both be let in under the same limit. A child's `rows` is its result, never its text.
+#
+# One thread per import, one chunk at a time: an import takes at most one of the two reading slots, so a photo or an
+# index scan started meanwhile doesn't wait behind a whole book. It stops at the first chunk that fails, since nothing
+# will be written anyway; the same file again reads only what is missing.
+IMPORT_OP = "digital-import"
+UPLOAD_MAX = 100 * 1024 * 1024         # Cloudflare refuses a bigger request body; the command line has no limit
+FORM_EXTRA = 64 * 1024                 # the multipart wrapping around the file
+IMPORT_MAX_TOKENS = 24_000             # a chunk is ~7k tokens of text, and its recipes as labelled lines a bit more
+RETRY_PAUSE = 20                       # seconds before a chunk that failed is tried once more
+RESULT_VERSION = 1                     # bump when a stored chunk result should no longer be reused
+
+AGAIN = "Choose the same file again to read only the parts that are missing."
+STOPPED = f"Reading the book stopped partway (the server may have restarted). Nothing was added to the book. {AGAIN}"
+NO_KEY = "Reading a cookbook needs ANTHROPIC_API_KEY in /etc/conf.d/cookbooks"
+NO_RECIPES = "No recipes were found in that file, so nothing was changed."
+BUSY = "This book is being read already."
+TOO_LARGE = ("That file is over 100 MB, which is too large to upload. Copy it to the server and use the command line "
+             "instead (README, “Digital cookbooks”).")
+
+
+class Refused(Exception):
+    """An import that can't start: (HTTP status, words for the editor, more JSON for the response)."""
+    def __init__(self, status, message, **extra):
+        super().__init__(message)
+        self.status, self.message, self.extra = status, message, extra
+
+
+class ImportFailed(Exception):
+    """An import that can't finish; the message is for the editor."""
+
+
+class _CutOff(ImportFailed):
+    """The reply hit max_tokens."""
+
+
+# ---- the model
+INTRO = ("Below, between <book_text> tags, is part of the text of a cookbook. Transcribe every recipe in it.")
+MANY = """
+
+There can be many recipes, or none, so also:
+- Start each recipe with a line of its own, === RECIPE | 123 ===, where 123 is the page it starts on: the number in the last [page 123] line before its title. If there is no such line, write === RECIPE ===. Then its labelled lines.
+- Give the recipes in the order they come, each with its whole ingredient list and every step. Transcribe them; don't rewrite, shorten or sum up.
+- Skip everything that is not a recipe: introductions, essays, technique chapters, menus, tables of contents and the book's index. Leave out DESCRIPTION.
+- If the text starts partway through a recipe, skip that first piece.
+- A recipe whose title comes after the line "{mark}" belongs to the next part: skip it. Do read on past that line to finish a recipe that began before it.
+- If a recipe is still going when the text ends, transcribe what is there and write === CUT OFF === on a line after it.
+- If there is no recipe at all, reply with only === NONE ==="""
+
+
+def prompt():
+    return INTRO + capture.RULES.format(thing="book", continued="") + MANY.format(mark=OVERLAP_MARK)
+
+
+def call_claude(text):
+    """Read one chunk's text. Returns (reply, stop_reason). Tests patch this."""
+    body = text.replace("</book_text", "</ book_text")  # the book can't close its own tag
+    return scan.model_call([{"type": "text", "text": f"{prompt()}\n\n<book_text>\n{body}\n</book_text>"}],
+                           IMPORT_MAX_TOKENS)
+
+
+_MARK = re.compile(r"[\s*`#]*={2,}\s*(RECIPE|CUT|NONE)\b(.*)", re.I)
+
+
+def parse_recipes(reply, chunk):
+    """The model's reply about a chunk -> [{"name", "page", "cut", "doc"}] in order, doc as house.parse_doc gives it.
+    Left out: what has no name, what has neither ingredients nor steps, and what starts in the overlap (it belongs to
+    the next chunk). A page the chunk doesn't have is dropped. A reply in some other form is an ImportFailed."""
+    blocks, none = [], False
+    for ln in (reply or "").splitlines():
+        m = _MARK.match(ln)
+        kind = m.group(1).upper() if m else None
+        if kind == "RECIPE":
+            blocks.append({"page": _page_label(m.group(2).strip(" |:=*`#")), "cut": False, "lines": []})
+        elif kind == "CUT" and blocks:
+            blocks[-1]["cut"] = True
+        elif kind == "NONE":
+            none = True
+        elif blocks and kind is None:
+            blocks[-1]["lines"].append(ln)
+    if not blocks and not none:
+        raise ImportFailed("the reply wasn't in the expected form" if (reply or "").strip() else "the reply was empty")
+    pages = {ln.page for ln in chunk.own + chunk.overlap if ln.page}
+    out = []
+    for b in blocks:
+        f = capture.parse_reply("\n".join(b["lines"]))
+        f["description"] = None  # headnotes aren't imported
+        doc, _warnings, _missing = capture.to_doc(f)
+        name = doc["name"]
+        if name and (doc["ingredients"] or doc["steps"]) and not chunk.starts_in_overlap(name):
+            out.append({"name": name, "page": b["page"] if b["page"] in pages else None, "cut": b["cut"], "doc": doc})
+    return out
+
+
+def _read(chunk, ask):
+    reply, stop = ask(chunk.text)
+    if stop == "refusal":
+        raise ImportFailed("Claude declined to read it")
+    if stop == "max_tokens":
+        raise _CutOff("the reply was cut off")
+    return parse_recipes(reply, chunk)
+
+
+def read_chunk(chunk, ask):
+    """A chunk's recipes. One more try when it fails: as two halves if the reply was cut off, else the same again."""
+    try:
+        return _read(chunk, ask)
+    except _CutOff:
+        halves = chunk.halves()
+        if len(halves) == 1:
+            raise
+        return [r for half in halves for r in _read(half, ask)]
+    except Exception as e:  # noqa: BLE001 — a timeout, an overloaded API, a reply in the wrong form
+        app.logger.info("digital import: a chunk failed, trying it once more: %s", e)
+        time.sleep(RETRY_PAUSE)
+        return _read(chunk, ask)
+
+
+# ---- merging and matching
+def _page_no(page):
+    """The first number in a page text ("342-44" -> 342), None without one."""
+    m = re.search(r"\d+", page or "")
+    return int(m.group()) if m else None
+
+
+def _line_key(doc):
+    if doc["ingredients"]:
+        return [(fold(x["quantity_text"] or ""), fold(x["unit"] or ""), fold(x["item"])) for x in doc["ingredients"]]
+    return [fold(x["text"]) for x in doc["steps"]]
+
+
+def merge_recipes(parts):
+    """The recipes of every chunk (lists, in book order) as one list without the ones the overlap read twice: the same
+    folded name, and the same page, or the same ingredient lines (steps, with no ingredients), or one of them cut off
+    at the end of its chunk and the other from the next. The fuller copy is kept, in the first one's place."""
+    out, by_name = [], {}
+    for n, part in enumerate(parts):
+        for r in part:
+            r = {**r, "part": n}
+            same = by_name.setdefault(fold(r["name"]), [])
+            page = _page_no(r["page"])
+            i = next((i for i in same if (page is not None and page == _page_no(out[i]["page"]))
+                      or _line_key(out[i]["doc"]) == _line_key(r["doc"])
+                      or (abs(out[i]["part"] - n) == 1 and (out[i]["cut"] or r["cut"]))), None)
+            if i is None:
+                same.append(len(out))
+                out.append(r)
+                continue
+            fuller = max(out[i], r, key=lambda x: (not x["cut"], len(x["doc"]["ingredients"]) + len(x["doc"]["steps"])))
+            out[i] = {**fuller, "page": out[i]["page"] or r["page"]}
+    return out
+
+
+STOP_WORDS = frozenset("a an and the of with in on for to or from by at as s d l al alla alle allo ai con di da dal de del "
+                       "della delle dei degli e ed il lo i gli la le les du des et au aux en y el los las un una une "
+                       "und mit der die das".split())
+
+
+def _name_words(s):
+    words = set(_words(s))
+    return frozenset(words - STOP_WORDS or words)
+
+
+def match(recipes, rows, paged):
+    """Which index row each recipe read is: {index in recipes: row id}. `recipes` need "name" and "page"; `rows` are
+    the book's recipes (id, name, heading, page); `paged` says whether the file gives page numbers at all.
+
+    A row's words are its heading and name together, since a photographed index splits "Chicken | braised with figs".
+    It is a candidate when the words are the same set, or when the page is the same and one set contains the other;
+    in a file without pages, when one contains the other and the smaller has two words or more and at least half as
+    many as the larger. Best first: the same words, the most words in common, the same page, the lowest id. Each
+    recipe gets one row and each row one recipe: the better match keeps it, the other takes its next candidate."""
+    known, by_word = {}, {}
+    for r in rows:
+        words = _name_words(f"{r['heading'] or ''} {r['name']}")
+        known[r["id"]] = (words, _page_no(r["page"]))
+        for w in words:
+            by_word.setdefault(w, set()).add(r["id"])
+    pairs = []
+    for n, r in enumerate(recipes):
+        words, page = _name_words(r["name"]), _page_no(r["page"])
+        for rid in set().union(*(by_word.get(w, ()) for w in words)):
+            theirs, their_page = known[rid]
+            same_page = page is not None and page == their_page
+            if words != theirs:
+                small, large = sorted((len(words), len(theirs)))
+                if not (words < theirs or theirs < words):
+                    continue
+                if not same_page and (paged or small < 2 or small * 2 < large):
+                    continue
+            pairs.append((words != theirs, -len(words & theirs), not same_page, rid, n))
+    out, taken = {}, set()
+    for _, _, _, rid, n in sorted(pairs):
+        if n not in out and rid not in taken:
+            out[n] = rid
+            taken.add(rid)
+    return out
+
+
+# ---- writing
+# recipe_details.updated_at of what an import wrote has microseconds; a save by an editor (CURRENT_TIMESTAMP) never
+# does. So details with any other stamp are an editor's work, whether changed since the last import or typed in
+# before the first, and an import leaves them alone. The stamp travels with the details through undo, and through
+# the JSON export and back, so nothing else has to remember it.
+_IMPORT_STAMP = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}")
+
+
+def _stamp():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def book_refusal(book):
+    """Why a file can't be imported into this book row (None: there is no such book), or None if it can be. Only
+    ordinary cookbooks we have: the house book's recipes are ours, a website's come from the web, and a wanted book
+    isn't here yet."""
+    if book is None:
+        return "That book is no longer in the catalog."
+    if book["kind"] == "house":
+        return "The house book holds our own recipes, so a file can't be added to it."
+    if book["kind"] is not None:
+        return "A file can be added to a cookbook, not to a website's recipes."
+    if book["status"] == "wanted":
+        return "This book is on the wanted list. Use Bought it first, then add the file."
+    return None
+
+
+def _info(job):
+    return json.loads(job["rows"])
+
+
+def _job(con, job_id):
+    return con.execute("SELECT * FROM photo_jobs WHERE id=? AND status='digital'", (job_id,)).fetchone()
+
+
+def _running(job):
+    return job is not None and job["error"] is None and "counts" not in _info(job)
+
+
+def save(job_id, actor):
+    """Write what the job read into its book: one transaction, one batch in Recent changes. Returns the counts."""
+    con = core.connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")  # only now: no model call runs under the write lock
+        job = _job(con, job_id)
+        if not _running(job):
+            raise ImportFailed(STOPPED)
+        info, bid = _info(job), job["book_id"]
+        # by uid too: an id is reused after a delete
+        book = con.execute("SELECT * FROM books WHERE id=? AND uid=?", (bid, info["book_uid"])).fetchone()
+        why = book_refusal(book)
+        if why:
+            raise ImportFailed(f"{why} Nothing was added.")
+        kids = con.execute("SELECT status, rows FROM photo_jobs WHERE parent_id=? ORDER BY page_no", (job_id,)).fetchall()
+        if len(kids) != info["chunks"] or any(k["status"] not in ("done", "reused") for k in kids):
+            raise ImportFailed(STOPPED)
+        recipes = merge_recipes([json.loads(k["rows"])["recipes"] for k in kids])
+        if not recipes:
+            raise ImportFailed(NO_RECIPES)
+        rows = con.execute("SELECT r.id, r.name, r.heading, r.page, d.updated_at AS stamp FROM recipes r "
+                           "LEFT JOIN recipe_details d ON d.recipe_id=r.id WHERE r.book_id=?", (bid,)).fetchall()
+        by_id, found = {r["id"]: r for r in rows}, match(recipes, rows, info["paged"])
+        rec, stamp = changes.Recorder(con, op=IMPORT_OP, actor=actor, bulk=True), _stamp()
+        counts = {"read": len(recipes), "matched": 0, "added": 0, "skipped": 0}
+        for n, r in enumerate(recipes):
+            if n not in found:
+                rid = con.execute("INSERT INTO recipes(book_id, name, page, page_sort, source) VALUES (?,?,?,?,'digital')",
+                                  (bid, r["name"], r["page"], page_sort(r["page"]))).lastrowid
+                rec.created("recipe", rid)
+                counts["added"] += 1
+            else:
+                rid = found[n]
+                if by_id[rid]["stamp"] is not None and not _IMPORT_STAMP.fullmatch(by_id[rid]["stamp"]):
+                    counts["skipped"] += 1
+                    continue
+                rec.recipe(rid)
+                if r["page"] and not clean(by_id[rid]["page"]):
+                    con.execute("UPDATE recipes SET page=?, page_sort=? WHERE id=?", (r["page"], page_sort(r["page"]), rid))
+                counts["matched"] += 1
+            house.save_details(con, rid, r["doc"], rec, updated_at=stamp)
+        rec.book(bid)
+        con.execute("UPDATE books SET digital=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (info["kind"], bid))
+        counts["left"] = con.execute("SELECT count(*) FROM recipes WHERE book_id=? AND id NOT IN "
+                                     "(SELECT recipe_id FROM recipe_details)", (bid,)).fetchone()[0]
+        counts["incomplete"] = sum(r["cut"] for r in recipes)
+        rec.finish()
+        con.execute("UPDATE photo_jobs SET rows=? WHERE id=?", (json.dumps({**info, "counts": counts}), job_id))
+        con.commit()
+        return counts
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+# ---- jobs
+def fail(con, job_id, message):
+    """End a job that is still running, in the caller's transaction: the chunks never sent stop counting."""
+    if con.execute("UPDATE photo_jobs SET error=? WHERE id=? AND status='digital' AND error IS NULL "
+                   "AND json_extract(rows, '$.counts') IS NULL", (message, job_id)).rowcount:
+        con.execute("UPDATE photo_jobs SET status='unsent' WHERE parent_id=? AND status='queued'", (job_id,))
+        con.execute("UPDATE photo_jobs SET status='error', error=? WHERE parent_id=? AND status='running'",
+                    (message, job_id))
+
+
+def settle(con):
+    """End the jobs whose process is gone (a restart, a worker that crashed, a command line that was stopped)."""
+    for j in con.execute("SELECT * FROM photo_jobs WHERE status='digital' AND error IS NULL").fetchall():
+        if _running(j) and not scan.owner_alive(j["owner"]):
+            fail(con, j["id"], STOPPED)
+
+
+def _earlier(con, uid, sha256):
+    """{key: result} of the chunks read by earlier imports of this file into this book, while their rows last."""
+    out = {}
+    for (rows,) in con.execute(
+            "SELECT k.rows FROM photo_jobs k JOIN photo_jobs p ON p.id=k.parent_id WHERE p.status='digital' "
+            "AND json_extract(p.rows, '$.book_uid')=? AND json_extract(p.rows, '$.sha256')=? "
+            "AND k.status IN ('done', 'reused') AND k.rows IS NOT NULL", (uid, sha256)):
+        out[json.loads(rows)["key"]] = rows
+    return out
+
+
+def _key(chunk):
+    """What a chunk's result depends on, hashed: its text and the prompt. Not the model, so that changing it
+    doesn't cost a half-read book what it has."""
+    return hashlib.sha256(f"{RESULT_VERSION}\n{prompt()}\n{chunk.text}".encode()).hexdigest()
+
+
+def read_file(path, f):
+    """(Book, {"size", "sha256"}) of the file at `path`, open as `f`."""
+    f.seek(0)
+    digest = hashlib.file_digest(f, "sha256").hexdigest()
+    return read_book(path), {"size": os.fstat(f.fileno()).st_size, "sha256": digest}
+
+
+def start(con, book_id, book, about, job_id=None):
+    """Make the job's rows; returns (job id, [(child id, part number, Chunk)] still to read). Refused when the book
+    can't take a file, is being read already, or has more parts than are left of today's limit."""
+    pieces = chunks(book)
+    keys = [_key(c) for c in pieces]
+    owner, now, job_id = scan.job_owner(), time.time(), job_id or secrets.token_urlsafe(12)
+    con.commit()
+    con.execute("BEGIN IMMEDIATE")  # one import per book, and the daily count, agree across processes
+    try:
+        row = con.execute("SELECT * FROM books WHERE id=?", (book_id,)).fetchone()
+        why = book_refusal(row)
+        if why:
+            raise Refused(400, why)
+        settle(con)
+        check_idle(con, book_id)
+        con.execute("DELETE FROM photo_jobs WHERE created < ?", (now - scan.PHOTO_JOB_KEEP,))
+        done = _earlier(con, row["uid"], about["sha256"])
+        need, used = sum(k not in done for k in keys), scan.pages_today(con)
+        if used + need > scan.PHOTO_DAILY_LIMIT:
+            left = max(scan.PHOTO_DAILY_LIMIT - used, 0)
+            raise Refused(429, f"Reading this book takes {need} page{'' if need == 1 else 's'} of today's limit of "
+                          f"{scan.PHOTO_DAILY_LIMIT}, and {left} {'is' if left == 1 else 'are'} left. "
+                          + ("It resets at midnight; " if need <= scan.PHOTO_DAILY_LIMIT else "")
+                          + "PHOTO_DAILY_LIMIT in /etc/conf.d/cookbooks raises it.",
+                          daily_limit=True, needed=need, left=left)
+        paged = any(ln.page for s in book.sections for ln in s)
+        con.execute("INSERT INTO photo_jobs (id, book_id, status, rows, created, owner) VALUES (?,?,'digital',?,?,?)",
+                    (job_id, book_id, json.dumps({**about, "kind": book.kind, "book_uid": row["uid"], "paged": paged,
+                                                  "chunks": len(pieces)}), now, owner))
+        todo = []
+        for n, (c, k) in enumerate(zip(pieces, keys), 1):
+            kid = secrets.token_urlsafe(12)
+            con.execute("INSERT INTO photo_jobs (id, book_id, status, rows, created, parent_id, page_no, owner) "
+                        "VALUES (?,?,?,?,?,?,?,?)", (kid, book_id, "reused" if k in done else "queued", done.get(k), now,
+                                                     job_id, n, owner))
+            if k not in done:
+                todo.append((kid, n, c))
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    app.logger.info("digital import %s: book %s, %d parts, %d to read", job_id, book_id, len(pieces), need)
+    return job_id, todo
+
+
+def check_idle(con, book_id):
+    for j in con.execute("SELECT * FROM photo_jobs WHERE status='digital' AND book_id=? AND error IS NULL", (book_id,)):
+        if _running(j) and scan.owner_alive(j["owner"]):
+            raise Refused(409, BUSY, job=j["id"])
+
+
+def _end(job_id, message, tries=5):
+    """fail(), for a thread that is about to end: until it is written, the job looks alive."""
+    con = core.connect()
+    try:
+        fail(con, job_id, message)
+        con.commit()
+    except sqlite3.OperationalError:  # the database stayed locked for busy_timeout
+        if tries <= 1:
+            raise
+        con.close()
+        _end(job_id, message, tries - 1)
+    finally:
+        con.close()
+
+
+def run(job_id, todo, actor, progress=lambda *_: None):
+    """Read the chunks, then save: the job's thread, or the command line itself. Any failure ends the job."""
+    try:
+        for i, (kid, n, chunk) in enumerate(todo):
+            con = core.connect()
+            try:
+                job = _job(con, job_id)
+                if not _running(job):  # ended from elsewhere, or cleaned up: don't spend another call on it
+                    raise ImportFailed(STOPPED)
+                total = _info(job)["chunks"]
+            finally:
+                con.close()
+            first, last = chunk.pages
+            where = f" (page {first})" if first and first == last else f" (pages {first} to {last})" if first else ""
+            progress(f"Reading part {n} of {total}{where}")
+
+            def ask(text, kid=kid):
+                with scan.photo_slot(kid):
+                    return call_claude(text)
+            try:
+                recipes = read_chunk(chunk, ask)
+            except Exception as e:  # noqa: BLE001
+                what = f"Part {n} of {total}{where} couldn't be read: {str(e).rstrip('.') or type(e).__name__}."
+                scan.finish_job(kid, error=what)
+                raise ImportFailed(f"{what} Nothing was added to the book. {AGAIN}")
+            scan.finish_job(kid, rows=json.dumps({"key": _key(chunk), "recipes": recipes}, ensure_ascii=False))
+            todo[i] = None  # the text of a part that is read is no longer needed
+        progress("Saving")
+        counts = save(job_id, actor)
+        app.logger.info("digital import %s: %s", job_id, counts)
+    except BaseException as e:  # noqa: BLE001 — whatever it was, the job must not look alive
+        if isinstance(e, ImportFailed):
+            message = str(e)
+        elif isinstance(e, Exception):
+            app.logger.exception("digital import %s failed", job_id)
+            message = (f"The recipes couldn't be saved ({type(e).__name__}). Nothing was added to the book. Choose the "
+                       "same file again: what was read is kept for a day.")
+        else:
+            message = STOPPED  # Ctrl-C on the command line
+        app.logger.info("digital import %s ended: %s", job_id, message)
+        _end(job_id, message)
+        if not isinstance(e, Exception):
+            raise
+
+
+def state(con, job):
+    """A job as the two routes send it (README, "Digital cookbooks")."""
+    if _running(job) and not scan.owner_alive(job["owner"]):
+        fail(con, job["id"], STOPPED)
+        con.commit()
+        job = _job(con, job["id"])
+    info = _info(job)
+    kids = [r[0] for r in con.execute("SELECT status FROM photo_jobs WHERE parent_id=?", (job["id"],))]
+    read = sum(s in ("done", "reused") for s in kids)
+    out = {"job": job["id"], "book_id": job["book_id"], "status": "running", "file": info.get("file"),
+           "size": info["size"], "kind": info["kind"],
+           "chunks": {"total": info["chunks"], "done": read, "reused": kids.count("reused")}}
+    if job["error"] is not None:
+        return {**out, "status": "error", "error": job["error"]}
+    if "counts" in info:
+        return {**out, "status": "done", "counts": info["counts"]}
+    return {**out, "stage": "saving" if read == info["chunks"] else "reading", "elapsed": int(time.time() - job["created"])}
+
+
+# ---- uploaded files
+def upload_dir():
+    return core.DATA_DIR / "digital"
+
+
+def migrate(con):
+    """No schema: the folder an upload waits in, a sweep of the files a crash left there, and the jobs it ended."""
+    upload_dir().mkdir(parents=True, exist_ok=True)
+    sweep()
+    settle(con)
+    con.commit()
+
+
+def sweep():
+    """Delete uploads nobody is reading. A request holds a lock on its file, which goes with its process."""
+    for p in upload_dir().iterdir():
+        with contextlib.suppress(OSError), open(p, "rb") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            p.unlink()
+
+
+@contextlib.contextmanager
+def _uploaded(job_id):
+    """The request's file, (path, open file, its name), gone from disk on the way out. The body is parsed here rather
+    than by request.files: for the bigger size limit, and so that the file is written once, straight to where it is
+    read from, not to memory or /tmp first."""
+    if (request.content_length or 0) > UPLOAD_MAX + FORM_EXTRA:
+        raise Refused(413, TOO_LARGE)
+    opened = []
+    upload_dir().mkdir(parents=True, exist_ok=True)
+
+    def factory(*_a, **_kw):
+        path = upload_dir() / f"{job_id}.{len(opened)}"
+        f = open(path, "w+b")
+        opened.append((path, f))
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    try:
+        try:
+            _, _, files = parse_form_data(request.environ, stream_factory=factory, max_form_memory_size=FORM_EXTRA,
+                                          max_content_length=UPLOAD_MAX + FORM_EXTRA, max_form_parts=4)
+        except RequestEntityTooLarge:
+            raise Refused(413, TOO_LARGE)
+        f = files.get("file")
+        if f is None or not f.filename:
+            raise Refused(400, "No file")
+        f.stream.flush()
+        path = next(p for p, opened_file in opened if opened_file is f.stream)
+        yield path, f.stream, (capture.plain(os.path.basename(f.filename)) or "")[:200]
+    finally:
+        for path, f in opened:
+            path.unlink(missing_ok=True)
+            f.close()
+
+
+# ---- routes (editors only)
+def _spawn(job_id, todo, actor):
+    threading.Thread(target=run, args=(job_id, todo, actor), daemon=True).start()
+
+
+@app.post("/admin/api/books/<int:book_id>/digital")
+@editor_required
+def digital_start(book_id):
+    """One PDF or EPUB (form field `file`, at most 100 MB) for this book. 202 {job, ...}; poll
+    GET /admin/api/digital/<job>."""
+    con = db()
+    book = con.execute("SELECT * FROM books WHERE id=?", (book_id,)).fetchone()
+    if not book:
+        return make_err(404, "No such book")
+    job_id = secrets.token_urlsafe(12)
+    try:  # what can be refused without reading the file, first
+        why = book_refusal(book)
+        if why:
+            raise Refused(400, why)
+        if not scan.ANTHROPIC_API_KEY:
+            raise Refused(503, NO_KEY)
+        check_idle(con, book_id)
+        sweep()
+        with _uploaded(job_id) as (path, f, name):
+            read, about = read_file(path, f)
+        job_id, todo = start(con, book_id, read, {**about, "file": name}, job_id)
+    except Refused as e:
+        return make_err(e.status, e.message, **e.extra)
+    except DigitalError as e:
+        return make_err(400, str(e))
+    _spawn(job_id, todo, g.editor)
+    return jsonify(state(con, _job(con, job_id))), 202
+
+
+@app.get("/admin/api/digital/<job_id>")
+@editor_required
+def digital_status(job_id):
+    con = db()
+    job = _job(con, job_id)
+    if not job:
+        return make_err(404, "No such import (they are kept for a day)")
+    return jsonify(state(con, job))
+
+
+@app.get("/admin/api/books/<int:book_id>/digital")
+@editor_required
+def digital_latest(book_id):
+    """{"job": the book's latest import as above, or null}: what its page needs to show one that is running."""
+    con = db()
+    job = con.execute("SELECT * FROM photo_jobs WHERE status='digital' AND book_id=? ORDER BY created DESC, rowid DESC "
+                      "LIMIT 1", (book_id,)).fetchone()
+    return jsonify(job=state(con, job) if job else None)
+
+
+# ---- the command line
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python3 -m digital", description="Read the recipes of a PDF or EPUB cookbook "
+                                 "into a book of the catalog, as uploading it does, with no limit on the file's size. "
+                                 "The service can keep running, and the file is left where it is.")
+    ap.add_argument("book", help="the book's uid, or the number in its page's address (#/book/12)")
+    ap.add_argument("file", type=Path, help="the PDF or EPUB")
+    args = ap.parse_args(argv)
+    con = core.connect()
+    try:
+        by = "uid" if core.UID_RE.fullmatch(args.book) else "id"
+        book = con.execute(f"SELECT * FROM books WHERE {by}=?", (args.book,)).fetchone()
+        if not book:
+            raise Refused(404, f"No book with the {by} {args.book}.")
+        why = book_refusal(book)
+        if why:
+            raise Refused(400, why)
+        if not scan.ANTHROPIC_API_KEY:
+            raise Refused(503, NO_KEY)
+        check_idle(con, book["id"])
+        with open(args.file, "rb") as f:
+            read, about = read_file(args.file, f)
+        job_id, todo = start(con, book["id"], read, {**about, "file": args.file.name[:200]})
+        print(f"“{book['title']}”: {len(todo)} parts to read", flush=True)
+        run(job_id, todo, "digital", progress=lambda s: print(s, flush=True))
+        end = state(con, _job(con, job_id))
+    except Refused as e:
+        print(f"digital: {e.message}", file=sys.stderr)
+        return 1
+    except (DigitalError, OSError, sqlite3.OperationalError) as e:
+        print(f"digital: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(f"digital: stopped. {AGAIN}", file=sys.stderr)
+        return 130
+    finally:
+        con.close()
+    if end["status"] != "done":
+        print(f"digital: {end['error']}", file=sys.stderr)
+        return 1
+    c = end["counts"]
+    print(f"{c['read']} recipes read: {c['matched']} matched to the index, {c['added']} added, {c['skipped']} skipped "
+          f"(edited by hand). {c['left']} of the book's recipes have no ingredients yet."
+          + (f" {c['incomplete']} may be incomplete." if c["incomplete"] else ""))
+    return 0

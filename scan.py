@@ -4,7 +4,7 @@ A photo of a cookbook's index page is read by the Claude API into recipe rows. A
 photo_jobs row the browser polls), and a whole-index scan is a parent row with one child per page. Owns the
 ANTHROPIC_* settings and the Messages API call (messages_api), which Ask also uses.
 """
-import base64, contextlib, io, json, os, re, secrets, threading, time, urllib.error, urllib.request
+import base64, contextlib, fcntl, io, json, os, re, secrets, threading, time, urllib.error, urllib.request
 
 from flask import abort, jsonify, request
 
@@ -40,7 +40,8 @@ Chicken | braised with figs | 350
 PHOTO_SCHEMA = """CREATE TABLE IF NOT EXISTS photo_jobs (
   id TEXT PRIMARY KEY, book_id INTEGER, status TEXT,  -- running | done | error; scans add queued and scan (parent)
   rows TEXT, warning TEXT, error TEXT, created REAL,
-  parent_id TEXT, page_no INTEGER, started REAL)""" # pages of a scan; NULL on single-page jobs (migrate() adds them)
+  parent_id TEXT, page_no INTEGER, started REAL,   -- pages of a scan; NULL on single-page jobs (migrate() adds them)
+  owner TEXT)"""  # the process reading it (job_owner); NULL until its thread starts
 PHOTO_JOB_LIMIT = 600  # seconds; a job still "running" after this died with its worker
 PHOTO_QUEUE_LIMIT = 7200  # seconds a scan page may wait for a slot before it's presumed dead
 PHOTO_JOBS_MAX = 3     # reading photos at once across the server; more get 429 and the browser retries
@@ -52,13 +53,73 @@ def migrate(con):
     con.execute(PHOTO_SCHEMA)
     # Whole-index scans (one parent row, one child row per page). Single-page jobs leave all three NULL.
     photo_cols = [r[1] for r in con.execute("PRAGMA table_info(photo_jobs)")]
-    for col, typ in (("parent_id", "TEXT"), ("page_no", "INTEGER"), ("started", "REAL")):
+    for col, typ in (("parent_id", "TEXT"), ("page_no", "INTEGER"), ("started", "REAL"), ("owner", "TEXT")):
         if col not in photo_cols:
             con.execute(f"ALTER TABLE photo_jobs ADD COLUMN {col} {typ}")
     con.execute("CREATE INDEX IF NOT EXISTS photo_jobs_parent ON photo_jobs(parent_id)")
-    con.execute("UPDATE photo_jobs SET status='error', "
-                "error='Reading that photo stopped partway (the server restarted). Try it again.' "
-                "WHERE status IN ('running', 'queued')")  # their threads died with the process
+    # Jobs whose threads died with their process. Only those: every process that imports app runs this (the importer,
+    # the nightly price check, `python3 -m digital`), and the service's jobs may be alive. A digital import settles its
+    # own rows (digital.migrate).
+    dead = [(j["id"],) for j in con.execute(
+        "SELECT id, owner FROM photo_jobs WHERE status IN ('running', 'queued') AND (parent_id IS NULL OR parent_id "
+        "NOT IN (SELECT id FROM photo_jobs WHERE status='digital'))").fetchall() if not owner_alive(j["owner"])]
+    con.executemany("UPDATE photo_jobs SET status='error', "
+                    "error='Reading that photo stopped partway (the server restarted). Try it again.' WHERE id=?", dead)
+
+
+# ---- whose job it is
+# A process that reads jobs takes a random number as its name and locks that byte of DATA_DIR/.jobs.lock, and its jobs
+# carry the number (photo_jobs.owner). The kernel drops the lock with the process, so "is the byte locked?" is "is it
+# alive?", with no process id that another process could be given later. These are POSIX locks: a process loses all of
+# its own when it closes any handle on the file, so the one handle is kept open for good, and a forked worker, which
+# doesn't inherit them, takes a number of its own.
+_jobs_locks = {}  # path -> file descriptor
+_owner = {}       # the process's "pid" and "name", and the "path" it holds the lock in
+_owner_lock = threading.Lock()
+
+
+def _jobs_lock():
+    path = str(core.DATA_DIR / ".jobs.lock")
+    if path not in _jobs_locks:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        if os.geteuid() == 0:  # a command line run as root must not leave a file the service can't open
+            home = os.stat(core.DATA_DIR)
+            os.fchown(fd, home.st_uid, home.st_gid)
+        _jobs_locks[path] = fd
+    return _jobs_locks[path]
+
+
+def job_owner():
+    """This process's name on the jobs it reads; from here on owner_alive() says yes to it until the process ends."""
+    with _owner_lock:
+        me = {"pid": os.getpid(), "path": str(core.DATA_DIR)}
+        if {k: _owner.get(k) for k in me} != me:
+            name = secrets.randbelow(2 ** 62)
+            try:
+                fcntl.lockf(_jobs_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, name)
+            except OSError as e:  # the job can still be read; it only looks dead to other processes
+                app.logger.warning("can't lock %s/.jobs.lock: %s", core.DATA_DIR, e)
+            _owner.update(me, name=str(name))
+        return _owner["name"]
+
+
+def owner_alive(owner):
+    """Whether the process that job_owner() named so still runs."""
+    if not owner:
+        return False
+    with _owner_lock:
+        if owner == _owner.get("name") and _owner["pid"] == os.getpid():
+            return True  # asking for our own lock would succeed, and giving it back would lose it
+        try:
+            fd = _jobs_lock()
+        except OSError:
+            return False  # can't tell: as before there were owners, everything running is taken for dead
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, int(owner))
+        except OSError:
+            return True  # somebody has it
+        fcntl.lockf(fd, fcntl.LOCK_UN, 1, int(owner))
+        return False
 
 
 class ClaudeAPIError(Exception):
@@ -210,15 +271,25 @@ def prepare_photo(raw):
 
 
 _photo_sem = threading.Semaphore(2)
-# Parent rows that only tie child jobs together: a whole-index scan, and a recipe capture (capture.py). Never a
-# photo themselves, so never counted against PHOTO_DAILY_LIMIT and never polled as a single-photo job.
-PARENT_STATUSES = ("scan", "capture")
+# Parent rows that only tie child jobs together: a whole-index scan, a recipe capture (capture.py) and a digital
+# cookbook's import (digital.py). Never a photo themselves, so never counted against PHOTO_DAILY_LIMIT and never
+# polled as a single-photo job.
+PARENT_STATUSES = ("scan", "capture", "digital")
+# Child rows that cost no model call today: parts of a digital cookbook read by an earlier upload, or never sent.
+UNSENT_STATUSES = ("reused", "unsent")
 
 
 @contextlib.contextmanager
 def photo_slot(job_id):
     """Wait for a reading slot as 'queued'; on getting one, mark the job 'running' with `started` (the stale
-    clock starts then, not while it waited)."""
+    clock starts then, not while it waited). The job is this process's from here on, waiting included."""
+    owner = job_owner()
+    con = core.connect()
+    try:
+        con.execute("UPDATE photo_jobs SET owner=? WHERE id=?", (owner, job_id))
+        con.commit()
+    finally:
+        con.close()
     with _photo_sem:
         con = core.connect()
         try:
@@ -323,10 +394,11 @@ def index_photo_job(job_id):
 # poll, so it's the same from either gunicorn worker. Pages wait for a _photo_sem slot in their own thread
 # ('queued'), then run through the single-photo path above.
 def pages_today(con):
-    """Pages (single photos, scan pages, recipe capture photos and texts) accepted since local midnight. Counted from photo_jobs itself,
-    which the cleanup keeps for PHOTO_JOB_KEEP >= a day."""
-    return con.execute(f"SELECT count(*) FROM photo_jobs WHERE status NOT IN ({','.join('?' * len(PARENT_STATUSES))}) "
-                       "AND created >= ?", (*PARENT_STATUSES, core.local_midnight())).fetchone()[0]
+    """Pages (single photos, scan pages, recipe capture photos and texts, parts of a digital cookbook) accepted since
+    local midnight. Counted from photo_jobs itself, which the cleanup keeps for PHOTO_JOB_KEEP >= a day."""
+    skip = PARENT_STATUSES + UNSENT_STATUSES
+    return con.execute(f"SELECT count(*) FROM photo_jobs WHERE status NOT IN ({','.join('?' * len(skip))}) "
+                       "AND created >= ?", (*skip, core.local_midnight())).fetchone()[0]
 
 
 def daily_limit_reached(con, n):

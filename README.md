@@ -481,6 +481,25 @@ Editors can mark a book as one they hold as a file: **PDF**, **EPUB**, or **Kind
 - Editors only: the public catalog, its API and facets, and the public MCP never carry it. The private MCP's book results include `digital`, and the change history records it (digital copy none → “epub”) and can undo it.
 - The JSON export and importer carry `digital` (a value that isn't one of the three is dropped with a warning on import). The export format `version` is unchanged, and the CSV export doesn't have the column.
 
+## Digital cookbooks
+Editors can add the file of a cookbook to its book in the catalog. Claude reads the whole book once, in the background, and every recipe in it gains its ingredients and steps, so it shows what to buy and is found by what is in it. Needs `ANTHROPIC_API_KEY` (see *Photo index import*).
+- **What works:** a PDF with text in it, or an EPUB without DRM. A protected file, a Kindle file, and a PDF of scanned pictures are refused, with the reason.
+- **One book, not two:** recipes are matched to the book's index entries by name and page (a photographed index's headings and cross-listings included), and an entry that matches keeps its name, heading, and page. A recipe that isn't in the index is added. An entry the file doesn't have is left as it was. For a book that is only a file, add the book first, with no shelf.
+- **All or nothing:** if any part of the book can't be read, nothing is written. Add the same file again within a day and only the parts that are missing are read. That is also the way on after a restart. It is refused for the house book, websites, and wanted books.
+- **Reading a book again** replaces what an import wrote. A recipe whose ingredients or steps an editor typed in or changed is skipped and counted.
+- **Limits:** each part (about 10 pages) counts as one page of `PHOTO_DAILY_LIMIT`; a book that needs more than are left today is refused before anything is read. An upload is at most 100 MB.
+- **Private:** ingredients and steps that come from a book are for editors only, even when the book is public; visitors and the public MCP see the index entry. The file is deleted as soon as its text is read, before any of it goes to the Anthropic API, and nothing keeps or serves it.
+- **Undo:** the import is one group in **More → Recent changes**; **Undo all** takes back everything it wrote, as long as none of it was changed since.
+
+A file that is too large to upload, or is on the server already, can be read there. The service keeps running, and the file is left where it is. The `cookbooks` user has to be able to read it. Use the number in the book page's address, or the book's uid:
+```sh
+su -s /bin/sh cookbooks -c '
+cd /opt/cookbooks/current 2>/dev/null || cd /opt/cookbooks
+set -a; . /etc/conf.d/cookbooks; set +a
+DATA_DIR=/var/lib/cookbooks python3 -m digital 12 /path/to/book.epub'
+```
+It takes about a minute for every 10 pages. If it is stopped, run it again and it goes on from there.
+
 ## Photos of what you made
 Editors can attach photos of a dish to the recipe it came from.
 - On a book's page, tap **📷** on a recipe row and choose **Add photos**. On a phone this offers the camera or the gallery, and you can pick several at once.
@@ -551,13 +570,13 @@ Setup:
 
 ## Recent changes and undo
 **More → Recent changes** (`/admin#/changes`, editors only) lists what changed in the catalog, newest first: who
-(the editor's email, `lan` for LAN editing, `mcp` for the MCP write tools, `importer` for `python3 -m importer`,
+(the editor's email, `lan` for LAN editing, `mcp` for the MCP write tools, `importer` for `python3 -m importer`, `digital` for `python3 -m digital`,
 `system` for merges at startup), when, and what, in plain words (*Changed the recipe “Gnocchi” in “Pasta Book”:
 rating 7 → 9 · starred*). Filter by book or by who. Each entry has **Undo**; a bulk operation is one group with
 **Undo all**.
 - **What is recorded:** books, recipes, house recipes and shelf locations, from every place that writes them: the
   editor, the index import (pasted or scanned), Eat Your Books (books and recipes), *Fetch covers & details*,
-  ingredient CSV and zip imports, removing an ingredient tag, recipes from websites, Dinner Log's *Add as recipe*,
+  a digital cookbook's import, ingredient CSV and zip imports, removing an ingredient tag, recipes from websites, Dinner Log's *Add as recipe*,
   merges of garbled duplicates, the MCP's `set_want_to_try` and `update_book`, and `importer.py` (including
   `--replace`; a `--dry-run` records nothing). **Not recorded:** covers and photos, an ingredient tag's chip/hint
   setting, Dinner Log matching (aliases and manual links) and the wish list.

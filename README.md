@@ -451,6 +451,13 @@ Editors can give each book an overall rating of 0–5 stars, in half stars.
 - Ratings appear on the catalog cards, and **Top rated** sorts by them, with unrated books last. Like recipe ratings, they're visible only to editors, not the public catalog.
 - The rating is also in the CSV export and in the private MCP's book results.
 
+## Digital copies
+Editors can mark a book as one they hold as a file: **PDF**, **EPUB**, or **Kindle**. Leave it as **None** for a book with no file.
+- Set it with the **Digital copy** menu on the **Edit book** form. A book that is only a file is an ordinary catalog book with no shelf location (there is no separate status for it). Its page says "no shelf location" beside the badge.
+- The editor's book list shows a small badge (PDF, EPUB, or Kindle) on each book, and the **Digital copy** filter shows every book with a file or just one kind (`GET /admin/api/books?digital=any`, `pdf`, `epub`, or `kindle`; anything else is a 400).
+- Editors only: the public catalog, its API and facets, and the public MCP never carry it. The private MCP's book results include `digital`, and the change history records it (digital copy none → “epub”) and can undo it.
+- The JSON export and importer carry `digital` (a value that isn't one of the three is dropped with a warning on import). The export format `version` is unchanged, and the CSV export doesn't have the column.
+
 ## Photos of what you made
 Editors can attach photos of a dish to the recipe it came from.
 - On a book's page, tap **📷** on a recipe row and choose **Add photos**. On a phone this offers the camera or the gallery, and you can pick several at once.

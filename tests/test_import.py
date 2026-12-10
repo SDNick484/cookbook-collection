@@ -134,7 +134,8 @@ def decorate_catalog():
     pantry = row[0] if row else con.execute("INSERT INTO locations(parent_id, name, sort_order) VALUES (?, 'Pantry', 0)",
                                             (kitchen,)).lastrowid
     con.execute("UPDATE books SET rating=4.5, signed=1, status='loaned', loaned_to='A neighbour', location_id=?, "
-                "year=2011, private_notes='Spine is cracked' WHERE id=?", (pantry, b1))
+                "year=2011, private_notes='Spine is cracked', digital='epub' WHERE id=?", (pantry, b1))
+    con.execute("UPDATE books SET digital='kindle' WHERE id=?", (b2,))  # a copy that is only a file would have no shelf
     A.set_people(con, b1, ["José Andrés", "Second Author"], ["Tapas", "Spanish"])
     rid = con.execute("INSERT INTO recipes(book_id, name, page, page_sort, want_to_try, rating, notes, last_made, source) "
                       "VALUES (?,?,?,?,?,?,?,?, 'manual')",
@@ -170,6 +171,24 @@ def test_export_then_import_into_an_empty_database_reproduces_the_catalog(client
     assert con.execute("SELECT count(*) FROM recipes_fts").fetchone()[0] == \
         con.execute("SELECT count(*) FROM recipes").fetchone()[0]
     assert con.execute("SELECT count(*) FROM recipes_fts WHERE recipes_fts MATCH 'creme'").fetchone()[0] == creme
+    con.close()
+
+
+def test_digital_copy_travels_in_the_export_and_a_junk_value_is_left_out(client, new_catalog):
+    import importer
+    decorate_catalog()
+    data = export(client)
+    kinds = sorted(b["digital"] for b in data["books"] if b.get("digital"))
+    assert kinds == ["epub", "kindle"] and data["version"] == A.EXPORT_VERSION
+    assert all("digital" in b for b in data["books"])  # NULL travels as null: an older reader just ignores the key
+    target = next(b for b in data["books"] if b["digital"] == "epub")
+    target["digital"] = "mobi"  # a hand-edited file
+    new_catalog()
+    con = A.connect()
+    rep = importer.import_data(con, data)
+    assert any("digital copy 'mobi'" in w for w in rep.warnings)
+    assert con.execute("SELECT digital FROM books WHERE uid=?", (target["uid"],)).fetchone()[0] is None
+    assert con.execute("SELECT count(*) FROM books WHERE digital='kindle'").fetchone()[0] == 1
     con.close()
 
 

@@ -157,6 +157,10 @@ def _book_vals(src, cols, label, rep):
         vals["status"] = "owned"
     if "signed" in vals:
         vals["signed"] = 1 if vals["signed"] else 0
+    d = vals.get("digital")
+    if d is not None and d not in A.DIGITAL_KINDS:  # an older or hand-edited file; the column's CHECK would refuse it
+        rep.warnings.append(f"{label}: digital copy {d!r} is not one of {', '.join(A.DIGITAL_KINDS)}, left empty")
+        vals["digital"] = None
     if "exact_edition" in vals:
         vals["exact_edition"] = 1 if vals["exact_edition"] else 0
     t = vals.get("target_cents")

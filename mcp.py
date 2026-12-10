@@ -121,7 +121,7 @@ def fill_tags(x, tags):
 
 
 BOOK_FIELDS = ["title", "subtitle", "authors", "publisher", "year", "cuisine", "tags", "recipe_count",
-               "status", "location", "rating", "cooked_count", "cooked_last", "want_count"]  # the last six: private only
+               "status", "location", "rating", "cooked_count", "cooked_last", "want_count", "digital"]  # the last seven: private only
 
 
 def _book_out(b, private):

@@ -122,6 +122,13 @@ def migrate_uids(con):
     con.executescript(UIDS)
 
 
+def migrate_digital(con):
+    """books.digital for databases from before it existed: NULL for every row, so nothing already catalogued changes."""
+    if "digital" not in [r[1] for r in con.execute("PRAGMA table_info(books)")]:
+        kinds = ", ".join(f"'{k}'" for k in DIGITAL_KINDS)
+        con.execute(f"ALTER TABLE books ADD COLUMN digital TEXT CHECK (digital IS NULL OR digital IN ({kinds}))")
+
+
 # Shelf locations: a tree (room > area > shelf, any depth). A book is in at most one (`books.location_id`; the
 # location SET NULLs when deleted, and a location's children go with it). `books.location` is the free text this
 # replaced: it stays, frozen, so the previous release still runs if you roll back, and nothing reads or writes it.
@@ -256,6 +263,7 @@ def _init_db_locked():
     capture.migrate(con)  # no schema: the folder captured photos wait in
     changes.migrate(con)  # the change history; prunes rows older than CHANGES_KEEP_DAYS
     migrate_uids(con)
+    migrate_digital(con)
     migrate_locations(con)
     old = con.execute("SELECT sql FROM sqlite_master WHERE name='recipes_fts'").fetchone()
     if old and "content=" in old[0]:  # the old index read unfolded text straight from recipes; replace it
@@ -414,6 +422,10 @@ def search_words(q):
     return words, runs
 
 
+# books.digital: the kind of file we hold a copy of (NULL = none). The one list: the column's CHECK, the write
+# validation, the importer and the filter all read it. 'kindle' is set by hand only (see docs/superpowers/specs/
+# 2026-12-09-digital-cookbooks-design.md, section 4). Editor-only: never in PUBLIC_BOOK, never a public facet.
+DIGITAL_KINDS = ("pdf", "epub", "kindle")
 PUBLIC_BOOK = ("id", "uid", "title", "subtitle", "isbn", "publisher", "year", "cuisine", "description", "cover", "signed",
                "format", "kind")  # kind: NULL, or 'house' (only those kinds are ever public)
 PUBLIC_RECIPE = ("id", "uid", "book_id", "name", "heading", "page")
@@ -998,6 +1010,15 @@ def list_books(private):
     if private and request.args.get("unindexed"):  # cookbooks on hand with no recipes indexed yet
         sql += (" AND b.kind IS NULL AND b.status NOT IN ('gone','wanted')"
                 " AND NOT EXISTS (SELECT 1 FROM recipes r WHERE r.book_id=b.id)")
+    if private and request.args.get("digital"):  # "any" (every book with a file) or one kind; editors only
+        dig = request.args["digital"].strip().lower()
+        if dig != "any" and dig not in DIGITAL_KINDS:
+            abort(make_err(400, f"digital is any or one of {', '.join(DIGITAL_KINDS)}"))
+        if dig == "any":
+            sql += " AND b.digital IS NOT NULL"
+        else:
+            sql += " AND b.digital = ?"
+            args.append(dig)
     if private and request.args.get("review"):
         sql += " AND (b.needs_review IS NOT NULL OR b.isbn IS NULL OR b.cover IS NULL)"
     sort = request.args.get("sort", "author")
@@ -1217,7 +1238,7 @@ def me():
 # ------------------------------------------------------------- write API
 BOOK_FIELDS = ("title", "subtitle", "isbn", "publisher", "year", "cuisine", "format", "description", "location_id",
                "status", "loaned_to", "signed", "private_notes", "needs_review", "rating",
-               "visibility")  # not `location`: see migrate_locations
+               "visibility", "digital")  # not `location`: see migrate_locations
 
 
 def book_values(data, stored_isbn=None):
@@ -1244,6 +1265,11 @@ def book_values(data, stored_isbn=None):
         elif k == "visibility":  # who may read it without signing in (see PUBLIC_BOOKS)
             if v not in ("public", "members"):
                 abort(make_err(400, "Visibility is 'public' or 'members'"))
+        elif k == "digital":  # the kind of file we hold a copy of; null or "" clears it (editors only, see PUBLIC_BOOK)
+            v = v.strip().lower() if isinstance(v, str) else v
+            v = None if v == "" else v
+            if v is not None and v not in DIGITAL_KINDS:
+                abort(make_err(400, f"Digital copy is one of {', '.join(DIGITAL_KINDS)}, or empty"))
         elif k == "rating":  # overall book rating: 0–5 stars in half stars, None = unrated
             try:
                 v = float(v) if v not in (None, "") else None

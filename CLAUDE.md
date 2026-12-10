@@ -87,6 +87,8 @@ Chromium for Playwright checks: `/opt/pw-browsers/chromium-*/chrome-linux/chrome
   publisher's text, so anonymous callers (the public MCP included) get the index entry and no trace of them: not in a
   search match, its `match` text or ranking, a count, or `has_detail`. Readers go through `house.recipe_full`,
   `house.detail_ids` and `ingredients.lines_from`, which take the caller's `private` (required where it's a keyword).
+- `books.digital` (the file we hold of a book; `DIGITAL_KINDS` in app.py is the one list of values) is editor-only: never in
+  `PUBLIC_BOOK`, a public facet or filter, or the public MCP.
 - Editor-only cooking history (`made_count`, a recipe's `made`, `shelf_check`) is added only inside `private` branches, never to `book_dicts` or the public recipe fields; `PUBLIC_RECIPE_COOKED` stays the whole public view of it. "Made" has one definition (`dinnerlog.MADE_RECIPE`, the complement of `cook.NEVER_MADE`); `tests/test_insights.py` checks they agree and `tests/test_house.py::test_cooking_insights_are_editor_only` checks nothing leaks.
 - `recipe_ingredients` is the EYB tag table; a house recipe's own lines are `recipe_ingredient_lines`. Only recipes in
   the house book carry details.

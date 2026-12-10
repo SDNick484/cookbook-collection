@@ -644,10 +644,186 @@ def test_discarded_capture_text_is_never_committed(c, env, monkeypatch):
     assert [r for s, r in seen if s == "done" and r is not None] == []
 
 
+# ------------------------------------------------------------------ a draft for an ordinary book
+@pytest.fixture()
+def shelf():
+    """An ordinary cookbook with one bare recipe, a wanted book, an online book with a recipe, and the house book id."""
+    con = A.connect()
+    bid = con.execute("INSERT INTO books(title, status) VALUES ('Capture Test Cookbook', 'owned')").lastrowid
+    rid = con.execute("INSERT INTO recipes(book_id, name, heading, page, page_sort) "
+                      "VALUES (?, 'Existing Roast', 'Mains', '77', 77)", (bid,)).lastrowid
+    wid = con.execute("INSERT INTO books(title, status) VALUES ('Capture Test Wanted', 'wanted')").lastrowid
+    wrid = con.execute("INSERT INTO recipes(book_id, name) VALUES (?, 'Wanted Soup')", (wid,)).lastrowid
+    oid = con.execute("INSERT INTO books(title, kind, status) VALUES ('Capture Test Site', 'online', 'owned')").lastrowid
+    orid = con.execute("INSERT INTO recipes(book_id, name) VALUES (?, 'Site Soup')", (oid,)).lastrowid
+    con.commit()
+    out = {"book": bid, "id": rid, "wanted": wid, "wanted_recipe": wrid, "online": oid, "online_recipe": orid,
+           "uid": con.execute("SELECT uid FROM recipes WHERE id=?", (rid,)).fetchone()[0],
+           "house": H.house_book_id(con)}
+    con.close()
+    yield out
+    con = A.connect()
+    con.execute("DELETE FROM recipes WHERE book_id IN (?, ?, ?)", (bid, wid, oid))
+    con.execute("DELETE FROM books WHERE id IN (?, ?, ?)", (bid, wid, oid))
+    con.commit()
+    con.close()
+
+
+def send_to(c, target, *widths):
+    data = {"file": [(io.BytesIO(jpeg(w)), f"p{i}.jpg") for i, w in enumerate(widths, 1)], **{k: str(v) for k, v in target.items()}}
+    return c.post("/admin/api/house/capture/photos", data=data, content_type="multipart/form-data")
+
+
+def details_of(rid):
+    return [r[0] for r in q("SELECT item FROM recipe_ingredient_lines WHERE recipe_id=? ORDER BY position", rid)]
+
+
+def changes_for(rid):
+    uid = q("SELECT uid FROM recipes WHERE id=?", rid)[0][0]
+    return [(r[0], r[1]) for r in q("SELECT action, op FROM changes WHERE entity_uid=? ORDER BY id", uid)]
+
+
+def test_a_capture_from_an_ordinary_recipe_saves_only_its_details(c, env, shelf):
+    job = send_to(c, {"recipe_id": shelf["id"]}, 501, 502).json["job"]
+    assert C.job_files(job) == []  # a page of someone else's book is never kept on the server
+    j = wait(c, job)
+    assert j["status"] == "done" and j["attachable"] == 0
+    assert j["target"] == {"kind": "recipe", "recipe_id": shelf["id"], "uid": shelf["uid"], "name": "Existing Roast",
+                           "book_id": shelf["book"], "book_title": "Capture Test Cookbook", "has_detail": False}
+    assert j["draft"]["name"] == "Two-card cake"  # the draft's own name; the recipe keeps its own
+    assert q("SELECT count(*) FROM recipe_details WHERE recipe_id=?", shelf["id"])[0][0] == 0  # nothing before Save
+    d = j["draft"]
+    r = c.put(f"/admin/api/recipes/{shelf['id']}/details", json={**d, **d["detail"]})
+    assert r.status_code == 200 and details_of(shelf["id"]) == ["flour", "eggs"]
+    assert q("SELECT name, heading, page FROM recipes WHERE id=?", shelf["id"])[0][:] == ("Existing Roast", "Mains", "77")
+    assert changes_for(shelf["id"]) == [("update", "edit")]
+    assert c.delete(f"/admin/api/house/capture/{job}").status_code == 200
+    assert q("SELECT count(*) FROM recipes r JOIN books b ON b.id=r.book_id WHERE b.kind='house' AND r.name='Two-card cake'")[0][0] == 0
+    # the second capture of the same recipe says that saving replaces what is there
+    j2 = wait(c, send_to(c, {"recipe_id": shelf["id"]}, 503).json["job"])
+    assert j2["target"]["has_detail"] is True
+
+
+def test_a_capture_from_pasted_text_for_a_recipe_answers_at_once_with_its_target(c, env, shelf):
+    r = c.post("/admin/api/house/capture/text", json={"text": PASTED, "recipe_id": shelf["id"]})
+    assert r.status_code == 200 and r.json["target"]["name"] == "Existing Roast" and r.json["attachable"] == 0
+    r = c.post("/admin/api/house/capture/text", json={"text": "soup, simmered", "book_id": shelf["book"]})
+    assert r.status_code == 202
+    j = wait(c, r.json["job"])
+    assert j["target"] == {"kind": "book", "book_id": shelf["book"], "book_title": "Capture Test Cookbook"}
+
+
+def test_a_capture_from_a_book_creates_one_new_recipe_in_one_save(c, env, shelf):
+    j = wait(c, send_to(c, {"book_id": shelf["book"]}, 501, 502).json["job"])
+    d = j["draft"]
+    body = {**d, **d["detail"], "name": "Captured Cake", "heading": "Baking", "page": "212"}
+    before = q("SELECT count(*) FROM recipes")[0][0]
+    r = c.post(f"/admin/api/books/{shelf['book']}/recipes/details", json=body)
+    assert r.status_code == 201 and r.json["name"] == "Captured Cake" and r.json["book"]["id"] == shelf["book"]
+    rid = r.json["id"]
+    assert q("SELECT book_id, name, heading, page, page_sort, source FROM recipes WHERE id=?", rid)[0][:] == \
+        (shelf["book"], "Captured Cake", "Baking", "212", 212, "manual")
+    assert details_of(rid) == ["flour", "eggs"] and q("SELECT count(*) FROM recipes")[0][0] == before + 1
+    assert [a for a, _ in changes_for(rid)] == ["create"]  # one row, with the details in its snapshot
+    assert "flour" in q("SELECT after FROM changes WHERE entity_uid=?", r.json["uid"])[0][0]
+    assert c.get(f"/api/recipes/by-uid/{r.json['uid']}", environ_base=ANON).json.get("ingredients", []) == []  # editor-only
+
+
+def test_a_failed_save_into_a_book_leaves_no_bare_recipe(c, env, shelf, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("disk")
+    monkeypatch.setattr(H, "save_details", boom)
+    before = q("SELECT count(*) FROM recipes")[0][0], q("SELECT count(*) FROM changes")[0][0]
+    try:
+        r = c.post(f"/admin/api/books/{shelf['book']}/recipes/details", json={"name": "Never", "ingredients": [{"item": "x"}]})
+        assert r.status_code == 500
+    except RuntimeError:
+        pass
+    assert (q("SELECT count(*) FROM recipes")[0][0], q("SELECT count(*) FROM changes")[0][0]) == before
+
+
+@pytest.mark.parametrize("body,fragment", [
+    ({"name": "No lines"}, "at least one ingredient or step"),
+    ({"ingredients": [{"item": "x"}]}, "name"),
+    ({"name": "Long", "ingredients": [{"item": "x"}], "heading": "h" * 201}, "at most 200"),
+])
+def test_a_new_recipe_needs_a_name_and_some_details(c, shelf, body, fragment):
+    before = q("SELECT count(*) FROM recipes")[0][0]
+    r = c.post(f"/admin/api/books/{shelf['book']}/recipes/details", json=body)
+    assert r.status_code == 400 and fragment in r.json["error"].lower()
+    assert q("SELECT count(*) FROM recipes")[0][0] == before
+    assert c.post(f"/admin/api/books/{shelf['book']}/recipes/details", data="[1]", content_type="application/json").status_code == 400
+
+
+def test_where_a_draft_may_go(c, env, shelf):
+    """Allowed: a recipe in any non-house book (online included), a new recipe in an ordinary cookbook on the shelves.
+    Refused: anything in a wanted book, a new recipe in the house book or a recipe website, a house recipe."""
+    ok = send_to(c, {"recipe_id": shelf["online_recipe"]}, 501)
+    assert ok.status_code == 202
+    for target in ({"recipe_id": shelf["wanted_recipe"]}, {"book_id": shelf["wanted"]}, {"book_id": shelf["online"]},
+                   {"book_id": shelf["house"]}):
+        r = send_to(c, target, 501)
+        assert r.status_code == 400, target
+        assert c.post("/admin/api/house/capture/text", json={"text": PASTED, **target}).status_code == 400
+        if "book_id" in target:  # the save refuses them too, whatever the capture said
+            assert c.post(f"/admin/api/books/{target['book_id']}/recipes/details",
+                          json={"name": "N", "ingredients": [{"item": "x"}]}).status_code == 400
+    house_recipe = c.post("/admin/api/house/recipes", json={"name": "Ours", "ingredients": [{"item": "x"}]}).json["id"]
+    assert send_to(c, {"recipe_id": house_recipe}, 501).status_code == 400
+    assert q("SELECT count(*) FROM recipes WHERE book_id=?", shelf["wanted"])[0][0] == 1  # nothing was added
+
+
+def test_a_bad_target_is_refused_before_any_page_is_counted(c, env, shelf):
+    used = SC.pages_today(A.connect())
+    assert send_to(c, {"recipe_id": 99999999}, 501).status_code == 404
+    assert send_to(c, {"book_id": 99999999}, 501).status_code == 404
+    assert send_to(c, {"recipe_id": "abc"}, 501).status_code == 400
+    assert send_to(c, {"recipe_id": shelf["id"], "book_id": shelf["book"]}, 501).status_code == 400
+    assert c.post("/admin/api/house/capture/text", json={"text": PASTED, "recipe_id": True}).status_code == 400
+    assert SC.pages_today(A.connect()) == used
+
+
+def test_a_target_deleted_meanwhile_is_a_clear_error_and_loses_nothing(c, env, shelf, monkeypatch):
+    gate = {501: threading.Event()}
+    monkeypatch.setattr(C, "call_claude", fake_claude(gate=gate))
+    job = send_to(c, {"recipe_id": shelf["id"]}, 501).json["job"]
+    assert c.delete(f"/admin/api/recipes/{shelf['id']}").status_code == 200
+    gate[501].set()
+    j = wait(c, job)
+    assert j["status"] == "error" and "was deleted" in j["error"] and "draft" not in j
+    # the editor's typed draft is still saved nowhere, and the save says why, without a 500 or a partial write
+    r = c.put(f"/admin/api/recipes/{shelf['id']}/details", json={"ingredients": [{"item": "x"}]})
+    assert r.status_code == 404
+    bj = wait(c, send_to(c, {"book_id": shelf["book"]}, 501).json["job"])
+    assert bj["status"] == "done"
+    con = A.connect()
+    con.execute("DELETE FROM books WHERE id=?", (shelf["book"],))
+    con.commit()
+    con.close()
+    r = c.post(f"/admin/api/books/{shelf['book']}/recipes/details", json={"name": "Late", "ingredients": [{"item": "x"}]})
+    assert r.status_code == 404 and "removed" in r.json["error"]
+    assert q("SELECT count(*) FROM recipes WHERE name='Late'")[0][0] == 0
+    assert wait(c, send_to(c, {"recipe_id": shelf["online_recipe"]}, 501).json["job"])["status"] == "done"
+
+
+def test_a_capture_for_a_target_counts_against_the_daily_limit(c, env, shelf, monkeypatch):
+    monkeypatch.setattr(SC, "PHOTO_DAILY_LIMIT", 1)
+    monkeypatch.setattr(C, "run_capture_job", lambda *a, **k: None)
+    assert send_to(c, {"recipe_id": shelf["id"]}, 501).status_code == 202
+    assert send_to(c, {"book_id": shelf["book"]}, 501).status_code == 429
+
+
+def test_a_job_for_a_recipe_cannot_attach_photos(c, env, shelf):
+    job = send_to(c, {"recipe_id": shelf["id"]}, 501).json["job"]
+    wait(c, job)
+    assert c.post(f"/admin/api/house/capture/{job}/attach", json={"recipe_id": shelf["id"]}).status_code == 400
+
+
 # ------------------------------------------------------------------ the gate
 ROUTES = [("POST", "/admin/api/house/capture/photos"), ("POST", "/admin/api/house/capture/text"),
           ("GET", "/admin/api/house/capture/JOB"), ("POST", "/admin/api/house/capture/JOB/attach"),
           ("DELETE", "/admin/api/house/capture/JOB")]
+ROUTES_FOR_BOOKS = [("POST", "/admin/api/books/1/recipes/details")]  # saving a draft into an ordinary book
 
 
 def test_every_capture_route_is_registered_and_listed_here():
@@ -670,6 +846,27 @@ def test_anonymous_clients_get_401_on_every_capture_route(c, env, method, path, 
     if method != "GET":
         assert c.open(path, method=method, headers={"Origin": "https://evil.example"}, **kw).status_code == 403
     assert len(C.job_files(job)) == 1  # none of that touched the job
+
+
+@pytest.mark.parametrize("method,path", ROUTES_FOR_BOOKS)
+def test_anonymous_clients_get_401_on_saving_a_draft_into_a_book(c, shelf, method, path, monkeypatch):
+    path = path.replace("/1/", f"/{shelf['book']}/")
+    body = {"name": "Sneaky", "ingredients": [{"item": "x"}]}
+    assert c.open(path, method=method, environ_base=ANON, json=body).status_code == 401
+    assert c.open(path, method=method, headers=CF, json=body).status_code == 401
+    monkeypatch.setattr(A, "LAN_EDIT", False)
+    assert c.open(path, method=method, json=body).status_code == 401
+    monkeypatch.setattr(A, "LAN_EDIT", True)
+    assert c.open(path, method=method, headers={"Origin": "https://evil.example"}, json=body).status_code == 403
+    assert q("SELECT count(*) FROM recipes WHERE name='Sneaky'")[0][0] == 0
+
+
+def test_anonymous_clients_cannot_start_a_capture_for_a_recipe(c, env, shelf):
+    data = {"file": [(io.BytesIO(jpeg(501)), "p.jpg")], "recipe_id": str(shelf["id"])}
+    assert c.post("/admin/api/house/capture/photos", data=data, content_type="multipart/form-data",
+                  environ_base=ANON).status_code == 401
+    assert c.post("/admin/api/house/capture/text", json={"text": PASTED, "recipe_id": shelf["id"]},
+                  environ_base=ANON).status_code == 401
 
 
 def test_read_token_does_not_open_capture(c, env, monkeypatch):

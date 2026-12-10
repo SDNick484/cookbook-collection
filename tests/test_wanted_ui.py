@@ -95,6 +95,7 @@ def test_wanted_screen_groups_sorts_and_links_safely(server, page):
     add_wanted("Ui Junk Link Book", buy_url="javascript:alert(1)", want_priority=1)
     add_wanted("Ui Linked Book", buy_url="https://publisher.example/b", want_priority=3)
     page.goto(f"{server}/admin#/")
+    page.locator("#nav a", has_text="More").wait_for()  # the page draws its tabs after it loads
     tabs = page.locator("#nav a").all_inner_texts()
     assert tabs == ["Catalog", "Photos", "Cook", "Add", "Wanted", "Stats", "More"]
     page.click("#nav a[href='#/wanted']")

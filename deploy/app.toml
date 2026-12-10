@@ -7,7 +7,7 @@ service_user = "cookbooks"
 services = ["cookbooks"]
 # The same list as the `apk add` in installer/setup-head.sh (tests/test_release_files.py checks):
 # the app runs on Alpine's own gunicorn and Python packages, so a release holds no venv.
-apk_packages = ["python3", "py3-flask", "py3-gunicorn", "py3-pillow", "py3-jwt", "py3-cryptography", "sqlite", "tzdata", "logrotate"]
+apk_packages = ["python3", "py3-flask", "py3-gunicorn", "py3-pillow", "py3-jwt", "py3-cryptography", "poppler-utils", "sqlite", "tzdata", "logrotate"]
 # The database, the covers, and the photos. Snapshotted before every deploy and put back after a
 # failed one. Nothing is left out of the snapshot (no snapshot_exclude): the covers and photos
 # have no other copy unless BACKUP_TARGET is set for the nightly backup, so a release that

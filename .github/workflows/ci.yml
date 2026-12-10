@@ -43,6 +43,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      # pdftotext, which the app reads PDF cookbooks with; the tests fail without it
+      - name: Install poppler-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
       - name: Verify SQLite FTS5 support
         run: |
           python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('create virtual table t using fts5(x)')"
@@ -94,7 +100,7 @@ jobs:
       # Step A — Native Alpine apk test run
       - name: Step A - Install native Alpine packages
         run: |
-          apk add --no-cache python3 py3-flask py3-gunicorn py3-pillow py3-jwt py3-cryptography py3-pytest sqlite
+          apk add --no-cache python3 py3-flask py3-gunicorn py3-pillow py3-jwt py3-cryptography poppler-utils py3-pytest sqlite
 
       - name: Step A - Verify SQLite FTS5 in Alpine Python
         run: |

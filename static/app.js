@@ -727,6 +727,7 @@ function recipeDialog(r, bookId, done) {
       <label class="f">Rating (0–10)<input name="rating" type="number" min="0" max="10" step="0.5" value="${v.rating ?? ""}"></label>
       <label class="f">Last made<input name="last_made" type="date" value="${esc(v.last_made)}"></label></div>
     <label class="f">Notes<textarea name="notes">${esc(v.notes)}</textarea></label>
+    ${r && r.uid ? `<p class="small"><a id="rdetails" href="#/recipe/${esc(r.uid)}">${r.has_detail ? "Edit its ingredients and steps" : "Add ingredients and steps"} →</a></p>` : ""}
     <div class="actions" style="justify-content:space-between">
       ${r ? `<button type="button" class="danger" id="del">Delete</button>` : "<span></span>"}
       <span style="display:flex;gap:8px"><button type="button" data-cancel>Cancel</button><button class="primary" value="save">Save</button></span></div>
@@ -743,6 +744,8 @@ function recipeDialog(r, bookId, done) {
     }
     d.remove();
   });
+  const det = $("#rdetails", d);
+  if (det) det.onclick = () => d.close("cancel");   // the link then opens the recipe's page
   const del = $("#del", d);
   if (del) del.onclick = () => busy(del, async () => {
     if (!confirm(`Delete “${r.name}”? You can undo it under More → Recent changes, but its photos are deleted for good.`)) return;
@@ -789,10 +792,15 @@ async function recipeView(uid) {
   const log = ADMIN && S.features && S.features.dinnerlog_url ? `${esc(S.features.dinnerlog_url)}/new?source_type=original&source_title=${encodeURIComponent(r.book.title)}`
     + `&name=${encodeURIComponent(r.name)}&cookbook_book_id=${r.book.id}&cookbook_recipe_id=${r.id}`
     + `&cookbook_book_uid=${r.book.uid}&cookbook_recipe_uid=${r.uid}` : "";
-  if (!r.detail && !r.ingredients.length && !r.steps.length && r.book.kind !== "house") return location.replace(`#/book/${r.book.id}`);
+  // A recipe in an ordinary book with no details is only an index entry: anyone but an editor goes back to its book,
+  // and an editor stays here, where Edit adds the ingredients and steps.
+  const indexOnly = !r.detail && !r.ingredients.length && !r.steps.length && r.book.kind !== "house";
+  if (indexOnly && !ADMIN) return location.replace(`#/book/${r.book.id}`);
+  const where = r.book.kind === "house" ? "" : [r.heading, r.page && `p. ${r.page}`].filter(Boolean).join(" · ");
   view.innerHTML = `<a class="back" href="#/book/${r.book.id}">← ${esc(r.book.title)}</a>
     <article class="recipe">
       <h1>${esc(r.name)}</h1>
+      ${where ? `<p class="small muted" id="rwhere">${esc(where)}</p>` : ""}
       <p class="print-only" id="psv"></p>
       ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
       ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ""}
@@ -804,11 +812,11 @@ async function recipeView(uid) {
             `<button type="button" data-k="${k}" class="${k === 1 ? "on" : ""}" aria-pressed="${k === 1}">${k === 0.5 ? "½" : k}×</button>`).join("")}</div>`) : ""}
         ${"wakeLock" in navigator ? `<label class="chk"><input type="checkbox" id="wake"> Keep screen on</label>` : ""}
         ${ADMIN ? `<span class="acts2">${log ? `<a class="btn" href="${log}" target="_blank" rel="noopener" title="Log this dinner in Dinner Log">🍽 Log</a>` : ""}
-          <a class="btn" href="#/recipe/${r.uid}/edit">Edit</a></span>` : ""}
+          <a class="btn" id="redit" href="#/recipe/${r.uid}/edit">${indexOnly ? "Add ingredients and steps" : "Edit"}</a></span>` : ""}
       </div>
       <div class="rcols">
         <section><div class="ingh"><h2>Ingredients</h2>${r.ingredients.length ? `<button type="button" class="btn" id="tickclear" hidden>Clear ticks</button>` : ""}</div>
-          ${r.ingredients.length ? `<ul class="ings" id="ings"></ul>` : `<p class="muted">None listed.</p>`}</section>
+          ${r.ingredients.length ? `<ul class="ings" id="ings"></ul>` : `<p class="muted">${indexOnly ? "Only the index entry is here: the recipe is in the book." : "None listed."}</p>`}</section>
         <section><h2>Steps</h2>${r.steps.length ? `<ol class="rsteps">${sectioned(r.steps, (x, i) => `<li data-i="${i}"><p>${esc(x.text)}</p>
           ${x.timer_minutes ? `<button type="button" class="timer" data-m="${x.timer_minutes}" aria-label="Timer, ${MINUTES(x.timer_minutes)}">⏱ ${MINUTES(x.timer_minutes)}</button>` : ""}</li>`)}</ol>`
           : `<p class="muted">None yet.</p>`}</section>
@@ -1053,7 +1061,9 @@ function wireCapture(params, isDirty) {
 // new-recipe form as an unsaved draft; nothing is stored until Save. The capture's job id is S.capJob.
 async function recipeEditView(uid, params, cap = null) {
   const r = uid ? await api("recipes/by-uid/" + uid) : null;
-  if (r && r.book.kind !== "house") throw new Error("Only house recipes have ingredients and steps. Edit this one from its book.");
+  // A recipe in an ordinary book is edited here too, but only its details: its name, heading and page stay as they
+  // are (edit those from the book), it can't be deleted from here, and it saves through its own route.
+  const ordinary = !!r && r.book.kind !== "house";
   const house = r ? r.book : await api("house");
   const src = r || (cap && cap.draft) || null;
   const d = (src && src.detail) || {};
@@ -1064,10 +1074,12 @@ async function recipeEditView(uid, params, cap = null) {
   const cancelTo = r ? `#/recipe/${r.uid}` : `#/book/${house.id}`;
   const v = (k) => esc(d[k] ?? "");
   view.innerHTML = `<a class="back" href="${cancelTo}">← ${esc(r ? r.name : house.title)}</a>
-    <h1>${r ? "Edit recipe" : "New recipe"}</h1>
+    <h1>${ordinary ? "Ingredients and steps" : r ? "Edit recipe" : "New recipe"}</h1>
     ${r ? "" : captureHTML(cap)}
     <form id="rf-edit" class="redit" autocomplete="off">
-      <label class="f">Name<input name="name" required maxlength="200" value="${esc(r ? r.name : ((cap && cap.draft.name) || params.get("title") || "").slice(0, 200))}"></label>
+      ${ordinary ? `<p class="small muted" id="rname"><strong>${esc(r.name)}</strong>${r.heading || r.page ? ` · ${esc([r.heading, r.page && `p. ${r.page}`].filter(Boolean).join(" · "))}` : ""}.
+        The name, index heading and page are edited from the book.</p>`
+        : `<label class="f">Name<input name="name" required maxlength="200" value="${esc(r ? r.name : ((cap && cap.draft.name) || params.get("title") || "").slice(0, 200))}"></label>`}
       <label class="f">Description<textarea name="description" rows="2">${v("description")}</textarea></label>
       <div class="row3">
         <label class="f">Serves<input name="servings" inputmode="numeric" value="${v("servings")}"></label>
@@ -1088,7 +1100,7 @@ async function recipeEditView(uid, params, cap = null) {
       <label class="f">Inspiration <span class="small">(where the idea came from)</span><input name="inspiration" value="${v("inspiration")}"></label>
       <p class="small muted" id="ret-note"></p>
       <div class="savebar">
-        ${r ? `<button type="button" class="danger" id="rdel">Delete</button>` : "<span></span>"}
+        ${r && !ordinary ? `<button type="button" class="danger" id="rdel">Delete</button>` : "<span></span>"}
         <span class="actions" style="margin:0"><a class="btn" href="${cancelTo}">Cancel</a><button class="primary" id="rsave">Save</button></span>
       </div>
       <datalist id="dl-units">${UNITS.map((u) => `<option value="${u}">`).join("")}</datalist>
@@ -1160,7 +1172,12 @@ async function recipeEditView(uid, params, cap = null) {
       const f = Object.fromEntries(new FormData(form));
       const body = { ...f, methods: f.methods.split(","), equipment: f.equipment.split(","),
         ingredients: fromRows(rows.ing), steps: fromRows(rows.step), ...(ret ? { return: ret } : {}) };
-      const saved = await api(r ? `house/recipes/${r.id}` : "house/recipes", { method: r ? "PUT" : "POST", body });
+      const empty = !body.ingredients.some((x) => (x.item || "").trim() || (x.quantity_text || "").trim() || (x.unit || "").trim() || (x.prep_note || "").trim())
+        && !body.steps.some((x) => (x.text || "").trim());   // blank rows are dropped by the server
+      if (ordinary && empty && r.detail
+          && !confirm("With no ingredients and no steps, this recipe goes back to an index entry and its notes and times are removed too. Undo (More → Recent changes) brings them back. Continue?")) return;
+      const saved = await api(ordinary ? `recipes/${r.id}/details` : r ? `house/recipes/${r.id}` : "house/recipes",
+        { method: r ? "PUT" : "POST", body });
       S.dirty = false; window.onbeforeunload = null;
       const photoNote = r ? "" : await finishCapture(saved.id, $("#cap-attach") && $("#cap-attach").checked);
       if (saved.return_url) { location.assign(saved.return_url); return; }

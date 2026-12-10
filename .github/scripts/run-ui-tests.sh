@@ -22,6 +22,7 @@ for f in \
     tests/test_tap_targets.py \
     tests/test_wanted_ui.py \
     tests/test_checklist_ui.py \
+    tests/test_details_ui.py \
 ; do
     printf '\n== %s\n' "$f"
     status=0

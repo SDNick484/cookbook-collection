@@ -7,7 +7,9 @@ see it like any other book. What a cookbook index doesn't have lives beside the 
   recipe_ingredient_lines  ordered ingredient lines (the name recipe_ingredients is the EYB tag table)
   recipe_steps             ordered steps, each with an optional timer
 
-Only recipes in the house book carry details (see write routes). `books.visibility` ('public' | 'members') is
+The house book's recipes carry details of their own; a recipe in any other book can gain them from an editor
+(PUT /admin/api/recipes/<id>/details, `save_details`) or from an import, and anonymous readers never see those
+(app.PUBLIC_DETAILS). `books.visibility` ('public' | 'members') is
 the gate for anonymous readers: the house book is created 'members', every existing book stays 'public'. Every
 anonymous read path filters with app.PUBLIC_BOOKS or app.book_public().
 """
@@ -558,10 +560,10 @@ def _doc_or_400(data):
         abort(make_err(400, str(e)))
 
 
-def _saved(con, rid, data, status):
+def _saved(con, rid, data, status, **extra):
     """The response to a save: the recipe, plus where to send the browser if ?return= was given and allowed."""
     row = con.execute(RECIPE_SQL + " WHERE r.id=?", (rid,)).fetchone()
-    out = recipe_full(con, row, True)
+    out = {**recipe_full(con, row, True), **extra}
     raw = data.get("return") if isinstance(data, dict) else None
     if raw:
         url = safe_return_url(raw)
@@ -600,7 +602,7 @@ def update_house_recipe(rid):
     if not row:
         return make_err(404, "No such recipe")
     if row["kind"] != "house":
-        return make_err(400, "Only recipes in the house book have ingredients and steps")
+        return make_err(400, "Only recipes in the house book are saved here; use /admin/api/recipes/<id>/details for another book's")
     data = request.get_json(silent=True)
     doc = _doc_or_400(data)
     import changes
@@ -613,9 +615,57 @@ def update_house_recipe(rid):
     return _saved(con, rid, data, 200)
 
 
+def save_details(con, rid, doc, rec=None, updated_at=None):
+    """Replace the details of recipe `rid` (any book) with a parsed document's detail fields, lines and steps, and
+    touch nothing else: not the recipe's name, heading or page. A document with no lines and no steps removes the
+    details altogether (recipe_details included, so the recipe goes back to being an index entry). Returns "saved" or
+    "removed".
+
+    The recipe is touched on `rec` (a changes.Recorder on this connection) before the first write, so the change is
+    recorded and undoable; the caller makes `rec.finish()` and `con.commit()` happen, in that order, in its own
+    transaction. Every save sets recipe_details.updated_at (`updated_at`, or now), which the import job reads to tell
+    whether an editor changed a recipe after it. Pass `rec=None` only when the caller records it some other way."""
+    if rec is not None:
+        rec.recipe(rid)
+    if doc["ingredients"] or doc["steps"]:
+        save_doc(con, rid, doc, updated_at=updated_at)
+        return "saved"
+    for table in ("recipe_ingredient_lines", "recipe_steps", "recipe_details"):
+        con.execute(f"DELETE FROM {table} WHERE recipe_id=?", (rid,))
+    return "removed"
+
+
+@app.put("/admin/api/recipes/<int:rid>/details")
+@editor_required
+def update_recipe_details(rid):
+    """The details (ingredients, steps, description, times, notes...) of a recipe in an ordinary book, written the way
+    the house recipe editor sends them. The recipe's name, heading and page are not touched (a "name" in the body is
+    ignored; they keep their own route), and a body with no ingredients and no steps removes the details. Any
+    book that isn't the house book works, an online one included: it is editor-only like the rest."""
+    con = db()
+    row = con.execute("SELECT b.kind FROM recipes r JOIN books b ON b.id=r.book_id WHERE r.id=?", (rid,)).fetchone()
+    if not row:
+        return make_err(404, "No such recipe")
+    if row["kind"] == "house":
+        return make_err(400, "A house recipe is saved through the house recipe route")
+    data = request.get_json(silent=True)
+    try:
+        doc = parse_doc(data, need_name=False)
+    except DocError as e:
+        return make_err(400, str(e))
+    import changes
+    rec = changes.Recorder(con)
+    result = save_details(con, rid, doc, rec)
+    rec.finish()
+    con.commit()
+    app.logger.info("details of recipe %s %s by %s", rid, result, g.editor)
+    return _saved(con, rid, data, 200, details_removed=result == "removed")
+
+
 # ------------------------------------------------------------------ export / import
 def export_detail(con, rid):
-    """A recipe's document for export.json, or None when it has none (the key is then left out)."""
+    """A recipe's document for export.json (any book: the export is editor-only), or None when it has none (the key
+    is then left out)."""
     doc = load_doc(con, rid)
     if not doc["detail"] and not doc["ingredients"] and not doc["steps"]:
         return None

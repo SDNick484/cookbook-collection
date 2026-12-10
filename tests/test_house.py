@@ -570,9 +570,9 @@ def test_export_and_import_carry_ingredients_and_steps(c, monkeypatch, tmp_path)
     con = A.connect()
     assert con.execute("SELECT count(*) FROM books").fetchone()[0] == 0  # a restore target starts empty
     bad = {**rec, "uid": "a" * 32, "name": "Broken", "detail": {"ingredients": [{"quantity": "1"}]}}
-    misplaced = {**plain, "uid": "b" * 32, "detail": rec["detail"]}
+    carried = {**plain, "uid": "b" * 32, "detail": rec["detail"]}
     rep = importer.import_data(con, {"version": A.EXPORT_VERSION,
-                                     "books": [{**house, "recipes": [rec, bad]}, {**data["books"][0], "recipes": [misplaced]}]})
+                                     "books": [{**house, "recipes": [rec, bad]}, {**data["books"][0], "recipes": [carried]}]})
     rid = con.execute("SELECT id FROM recipes WHERE uid=?", (j["uid"],)).fetchone()[0]
     assert con.execute("SELECT uid FROM books WHERE kind='house'").fetchone()[0] == house["uid"]
     assert [r[0] for r in con.execute("SELECT item FROM recipe_ingredient_lines WHERE recipe_id=? ORDER BY position",
@@ -582,8 +582,54 @@ def test_export_and_import_carry_ingredients_and_steps(c, monkeypatch, tmp_path)
     assert con.execute("SELECT updated_at FROM recipe_details WHERE recipe_id=?", (rid,)).fetchone()[0] == \
         rec["detail"]["updated_at"]
     assert any("Broken" in w and "ingredient name" in w for w in rep.warnings)
-    assert any("isn't in the house book" in w for w in rep.warnings)
+    assert not any("house book" in w for w in rep.warnings)  # a recipe in another book keeps its details too
+    assert [r[0] for r in con.execute("SELECT item FROM recipe_ingredient_lines WHERE recipe_id=(SELECT id FROM recipes "
+                                      "WHERE uid=?) ORDER BY position", ("b" * 32,))] == ["olive oil", "carrots", "nutmeg", "ground beef"]
     con.close()
+
+
+def test_export_and_import_round_trip_details_of_an_ordinary_recipe(c, bare, monkeypatch, tmp_path):
+    import importer
+    assert put_details(c, bare["id"], EDIT_DOC).status_code == 200
+    assert put_details(c, bare["online_id"], {"ingredients": [{"item": "broth"}]}).status_code == 200
+    data = json.loads(c.get("/admin/api/export.json").data)
+    by_uid = {r["uid"]: r for b in data["books"] for r in b["recipes"]}
+    rec = by_uid[bare["uid"]]
+    assert [x["item"] for x in rec["detail"]["ingredients"]] == [f"{EDIT_WORD} jam", "onion"]
+    assert rec["detail"]["description"] == f"About {EDIT_WORD}" and rec["detail"]["steps"][1]["timer_minutes"] == 45
+    assert data["version"] == A.EXPORT_VERSION
+    stamp = rec["detail"]["updated_at"]
+    books = [b for b in data["books"] if any(r["uid"] in (bare["uid"], by_uid_online(data)) for r in b["recipes"])]
+    assert len(books) == 2
+    with monkeypatch.context() as m:  # undone before the fixture's cleanup runs against the real catalog
+        m.setenv("SKIP_SEED", "1")
+        m.setattr(A, "DATA_DIR", tmp_path)
+        m.setattr(A, "DB_PATH", tmp_path / "cookbooks.db")
+        m.setattr(A, "COVER_DIR", tmp_path / "covers")
+        A.init_db()
+        con = A.connect()
+        restored_details(importer, con, books, bare, stamp)
+
+
+def restored_details(importer, con, books, bare, stamp):
+    rep = importer.import_data(con, {"version": A.EXPORT_VERSION, "books": books})
+    assert not rep.warnings, rep.warnings
+    rid = con.execute("SELECT id FROM recipes WHERE uid=?", (bare["uid"],)).fetchone()[0]
+    assert [r[0] for r in con.execute("SELECT item FROM recipe_ingredient_lines WHERE recipe_id=? ORDER BY position",
+                                      (rid,))] == [f"{EDIT_WORD} jam", "onion"]
+    assert [r[:] for r in con.execute("SELECT text, timer_minutes FROM recipe_steps WHERE recipe_id=? ORDER BY position",
+                                      (rid,))] == [("Rub the roast.", None), ("Roast.", 45)]
+    assert con.execute("SELECT description, servings, updated_at FROM recipe_details WHERE recipe_id=?",
+                       (rid,)).fetchone()[:] == (f"About {EDIT_WORD}", 4, stamp)
+    assert con.execute("SELECT count(*) FROM recipe_ingredient_lines").fetchone()[0] == 3  # the online recipe's too
+    # a second import of the same file changes nothing
+    importer.import_data(con, {"version": A.EXPORT_VERSION, "books": books})
+    assert con.execute("SELECT count(*) FROM recipe_ingredient_lines").fetchone()[0] == 3
+    con.close()
+
+
+def by_uid_online(data):
+    return next(r["uid"] for b in data["books"] if b.get("kind") == "online" for r in b["recipes"] if r["name"] == "Site Soup")
 
 
 # ------------------------------------------------------------------ search, MCP and Ask find house recipes
@@ -762,6 +808,148 @@ def test_editors_and_the_read_token_still_read_a_cookbook_recipes_details(c, det
     assert rec["id"] == detailed["id"] and rec["has_detail"] is True
 
 
+# ------------------------------------------------------------------ editing details on an ordinary recipe
+EDIT_WORD = "quincebrine"  # only ever in the lines an editor types in these tests
+
+
+@pytest.fixture()
+def bare():
+    """A recipe with no details in a public cookbook, and another in an online book: {id, uid, book, online_id}."""
+    con = A.connect()
+    bid = con.execute("INSERT INTO books(title, status) VALUES ('Another Public Cookbook', 'owned')").lastrowid
+    rid = con.execute("INSERT INTO recipes(book_id, name, heading, page, page_sort) "
+                      "VALUES (?, 'Bare Roast', 'Mains', '77', 77)", (bid,)).lastrowid
+    oid = con.execute("INSERT INTO books(title, kind, status) VALUES ('A Site Of Recipes', 'online', 'owned')").lastrowid
+    orid = con.execute("INSERT INTO recipes(book_id, name, url) VALUES (?, 'Site Soup', 'https://cooking.example.com/s')",
+                       (oid,)).lastrowid
+    con.commit()
+    uid = con.execute("SELECT uid FROM recipes WHERE id=?", (rid,)).fetchone()[0]
+    con.close()
+    yield {"id": rid, "uid": uid, "book": bid, "online_id": orid}
+    con = A.connect()
+    con.execute("DELETE FROM recipes WHERE book_id IN (?, ?)", (bid, oid))  # their details go with them
+    con.execute("DELETE FROM books WHERE id IN (?, ?)", (bid, oid))
+    con.commit()
+    con.close()
+
+
+EDIT_DOC = {"name": "Ignored Name", "description": f"About {EDIT_WORD}", "servings": 4, "ingredients": [
+    {"quantity": "2", "unit": "tbsp", "item": f"{EDIT_WORD} jam"}, {"quantity": "1", "item": "onion", "prep_note": "sliced"}],
+    "steps": ["Rub the roast.", {"text": "Roast.", "timer_minutes": 45}]}
+
+
+def put_details(c, rid, body, **kw):
+    return c.put(f"/admin/api/recipes/{rid}/details", json=body, **kw)
+
+
+def test_an_editor_can_add_details_to_a_recipe_in_an_ordinary_book(c, bare):
+    before = q("SELECT name, heading, page, page_sort FROM recipes WHERE id=?", bare["id"])[0][:]
+    r = put_details(c, bare["id"], EDIT_DOC)
+    assert r.status_code == 200 and r.json["details_removed"] is False
+    assert (r.json["name"], r.json["heading"], r.json["page"]) == ("Bare Roast", "Mains", "77")  # the body's name is ignored
+    assert q("SELECT name, heading, page, page_sort FROM recipes WHERE id=?", bare["id"])[0][:] == before
+    assert [x["item"] for x in r.json["ingredients"]] == [f"{EDIT_WORD} jam", "onion"]
+    assert r.json["ingredients"][0]["quantity_num"] == 2 and r.json["detail"]["servings"] == 4
+    assert [x["text"] for x in r.json["steps"]] == ["Rub the roast.", "Roast."]
+    assert r.json["detail"]["updated_at"]
+    page = c.get(f"/admin/api/recipes/by-uid/{bare['uid']}").json  # the recipe page's own read
+    assert page["steps"][1]["timer_minutes"] == 45
+    assert next(x for x in c.get(f"/admin/api/books/{bare['book']}").json["recipes"] if x["id"] == bare["id"])["has_detail"]
+    # a second save replaces, in order, and moves updated_at (the import job compares it with its own stamp)
+    con = A.connect()
+    con.execute("UPDATE recipe_details SET updated_at='2001-01-01 00:00:00' WHERE recipe_id=?", (bare["id"],))
+    con.commit()
+    con.close()
+    r = put_details(c, bare["id"], {"ingredients": [{"item": "pear"}], "steps": ["Eat."]})
+    assert r.status_code == 200 and [x["item"] for x in r.json["ingredients"]] == ["pear"] and r.json["detail"]["description"] is None
+    assert q("SELECT updated_at FROM recipe_details WHERE recipe_id=?", bare["id"])[0][0] > "2001-01-01 00:00:00"
+    assert q("SELECT count(*) FROM recipe_ingredient_lines WHERE recipe_id=?", bare["id"])[0][0] == 1
+
+
+def test_details_of_an_online_recipe_can_be_edited_too(c, bare):
+    r = put_details(c, bare["online_id"], EDIT_DOC)
+    assert r.status_code == 200 and r.json["book"]["kind"] == "online" and len(r.json["ingredients"]) == 2
+    assert r.json["name"] == "Site Soup"
+
+
+def test_the_details_route_is_for_editors_and_ordinary_books(c, bare):
+    assert put_details(c, bare["id"], EDIT_DOC, environ_base=ANON).status_code == 401
+    assert put_details(c, bare["id"], EDIT_DOC, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert q("SELECT count(*) FROM recipe_details WHERE recipe_id=?", bare["id"])[0][0] == 0
+    assert put_details(c, 99999999, EDIT_DOC).status_code == 404
+    rid, _ = add_house_recipe("House One")
+    r = put_details(c, rid, EDIT_DOC)
+    assert r.status_code == 400 and "house recipe route" in r.json["error"]
+    assert q("SELECT name FROM recipes WHERE id=?", rid)[0][0] == "House One"
+
+
+@pytest.mark.parametrize("bad, msg", [
+    ({"ingredients": [{"quantity": "2"}]}, "needs an ingredient name"),
+    ({"servings": 0, "ingredients": [{"item": "x"}]}, "Servings"),
+    ({"steps": [{"text": "", "timer_minutes": 5}]}, "timer but no text"),
+    ({"ingredients": "flour"}, "must be lists"),
+    ({"ingredients": [{"item": "x"}] * 201}, "At most"),
+    ([1, 2], "JSON object"),
+])
+def test_bad_details_are_refused_and_nothing_is_written(c, bare, bad, msg):
+    r = put_details(c, bare["id"], bad)
+    assert r.status_code == 400 and msg in r.json["error"]
+    assert q("SELECT count(*) FROM recipe_details WHERE recipe_id=?", bare["id"])[0][0] == 0
+    assert q("SELECT count(*) FROM recipe_ingredient_lines WHERE recipe_id=?", bare["id"])[0][0] == 0
+
+
+def test_clearing_every_line_and_step_removes_the_details(c, detailed):
+    r = put_details(c, detailed["id"], {"description": "Kept only if there were lines", "ingredients": [{"item": ""}],
+                                        "steps": []})
+    assert r.status_code == 200 and r.json["details_removed"] is True
+    assert r.json["detail"] is None and r.json["ingredients"] == [] and r.json["steps"] == []
+    for table in ("recipe_details", "recipe_ingredient_lines", "recipe_steps"):
+        assert q(f"SELECT count(*) FROM {table} WHERE recipe_id=?", detailed["id"])[0][0] == 0
+    assert q("SELECT name, page FROM recipes WHERE id=?", detailed["id"])[0][:] == ("Plain Braise", "42")
+    assert next(x for x in c.get(f"/admin/api/books/{detailed['book']}").json["recipes"]
+                if x["id"] == detailed["id"])["has_detail"] is False
+
+
+def test_save_details_is_a_function_for_other_writers(bare):
+    """What the import job and the photo reader call: a connection, an id, a parsed document and a Recorder."""
+    import changes
+    con = A.connect()
+    try:
+        rec = changes.Recorder(con, op="test writer", actor="tester", bulk=True)
+        doc = H.parse_doc({"ingredients": [{"item": "plum"}], "steps": ["Stew."]}, need_name=False)
+        assert H.save_details(con, bare["id"], doc, rec, updated_at="2031-05-06 07:08:09") == "saved"
+        assert con.execute("SELECT updated_at FROM recipe_details WHERE recipe_id=?", (bare["id"],)).fetchone()[0] == \
+            "2031-05-06 07:08:09"
+        assert H.save_details(con, bare["id"], H.parse_doc({}, need_name=False), rec) == "removed"
+        rec.finish()
+        con.commit()
+    finally:
+        con.close()
+    assert q("SELECT count(*) FROM recipe_ingredient_lines WHERE recipe_id=?", bare["id"])[0][0] == 0
+
+
+def test_details_written_through_the_route_stay_hidden_from_anonymous_readers(c, bare, monkeypatch):
+    """The #41 gate for details that came through the editor route, not a fixture's SQL: an anonymous caller still
+    sees only name, heading and page, finds nothing by a word only the lines hold, and the public MCP agrees."""
+    assert put_details(c, bare["id"], EDIT_DOC).status_code == 200
+    r = c.get(f"/api/recipes/by-uid/{bare['uid']}", environ_base=ANON)
+    assert r.status_code == 200 and EDIT_WORD not in r.text
+    assert r.json["detail"] is None and r.json["ingredients"] == [] and r.json["steps"] == []
+    assert (r.json["name"], r.json["heading"], r.json["page"]) == ("Bare Roast", "Mains", "77")
+    (rec,) = c.get(f"/api/books/{bare['book']}", environ_base=ANON).json["recipes"]
+    assert rec["has_detail"] is False
+    for query in (f"q={EDIT_WORD}", f"ingredient={EDIT_WORD}", f"q=roast {EDIT_WORD}"):
+        assert c.get(f"/api/recipes?{query}", environ_base=ANON).json["count"] == 0, query
+        assert [x["id"] for x in c.get(f"/admin/api/recipes?{query}").json["recipes"]] == [bare["id"]], query
+    assert c.get(f"/api/house/recipes/{bare['uid']}", environ_base=ANON).status_code == 404
+    out = mcp(c, "get_recipe", {"recipe_id": bare["id"]})
+    assert EDIT_WORD not in json.dumps(out) and "Only the index entry" in out["structuredContent"]["note"]
+    assert mcp(c, "search_recipes", {"query": EDIT_WORD})["structuredContent"]["recipes"] == []
+    monkeypatch.setattr(MC, "MCP_TOKEN", "tok")
+    full = mcp(c, "get_recipe", {"recipe_id": bare["id"]}, token="tok")["structuredContent"]
+    assert full["ingredients"][0].endswith(f"{EDIT_WORD} jam") and full["steps"]
+
+
 def test_a_public_house_recipe_keeps_its_details_for_anonymous_readers(c, gravy, monkeypatch):
     """The gate is for other books: a house book made public shows and finds its recipes' ingredients, as before."""
     set_visibility(house_id(), "public")
@@ -867,3 +1055,4 @@ def test_a_captured_recipe_inherits_the_house_book_s_visibility(c, monkeypatch):
         assert c.get("/api/recipes?q=juniper").json["count"] == 1
     finally:
         set_visibility(house_id(), "members")
+

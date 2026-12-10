@@ -543,18 +543,16 @@ def _recipe(ctx, bid, src, label, rep):
     ctx.book_recipes.add(rid)
     _set_photos(ctx, rid, src.get("photos"), label, rep)
     if "detail" in src:
-        _set_detail(ctx, bid, rid, src["detail"], label, rep)
+        _set_detail(ctx, rid, src["detail"], label, rep)
 
 
-def _set_detail(ctx, bid, rid, raw, label, rep):
-    """A house recipe's details, ingredients and steps (export key `detail`), replacing what was here. Checked by
-    the same rules as the editor; one that fails is reported and left as it was. Only the house book has them."""
+def _set_detail(ctx, rid, raw, label, rep):
+    """A recipe's details, ingredients and steps (export key `detail`), replacing what was here: any book's, since
+    the export carries them for every recipe that has them (anonymous readers still see only the house book's; see
+    app.PUBLIC_DETAILS). Checked by the same rules as the editor; one that fails is reported and left as it was.
+    The recipe was touched on ctx.rec before this runs, so the change is recorded."""
     import house
     if raw is None:
-        return
-    kind = ctx.con.execute("SELECT kind FROM books WHERE id=?", (bid,)).fetchone()[0]
-    if kind != "house":
-        rep.warnings.append(f"{label}: has ingredients and steps but isn't in the house book, so they were left out")
         return
     try:
         doc = house.parse_doc(raw, need_name=False)

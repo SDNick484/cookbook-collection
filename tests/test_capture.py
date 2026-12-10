@@ -435,6 +435,7 @@ def test_photo_uploads_use_the_image_allow_list(c, env):
     r = c.post("/admin/api/house/capture/photos", data={"file": [(io.BytesIO(png(501)), "a.png")]},
                content_type="multipart/form-data")
     assert r.status_code == 202
+    wait(c, r.json["job"])  # or its thread reads this photo with the next test's fake
     assert c.post("/admin/api/house/capture/photos", data={}, content_type="multipart/form-data").status_code == 400
 
 

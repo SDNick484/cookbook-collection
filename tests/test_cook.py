@@ -203,16 +203,29 @@ def test_in_season_recipes_come_first_more_often_and_nothing_disappears(c, monke
 
 def test_in_season_lists_what_matched_on_cook_suggest_and_pick(c, monkeypatch):
     season_only(monkeypatch, "lamb", "figs")
-    got = cook(c, "mode=any&limit=50")["recipes"]
-    assert all(isinstance(x["in_season"], list) for x in got)
-    by = {x["name"]: x["in_season"] for x in got}
+    mentions = lambda k: "lamb" in k.lower() or "fig" in k.lower()
+    by, seen, offset = {}, 0, 0
+    while offset is not None:                           # walk every page of the Cook route: no sampling
+        page = cook(c, f"mode=any&limit=50&seed=1&offset={offset}")
+        by.update({x["name"]: x["in_season"] for x in page["recipes"]})
+        seen += len(page["recipes"])
+        offset = page["next_offset"]
+    assert seen == page["pool"] == len(by)
     assert by["Lamb Curry with Raita"] == ["lamb"]
     assert by["Chicken Braised with Figs, Honey, & Vinegar"] == ["figs"]
-    assert all(v == [] for k, v in by.items() if "lamb" not in k.lower() and "fig" not in k.lower())
-    sug = c.get("/admin/api/suggest?mode=untried&n=20").json["recipes"]
-    assert all("in_season" in x for x in sug) and any(x["in_season"] for x in sug)
-    pk = c.get("/admin/api/pick?n=50&mode=new").json["recipes"]
-    assert all("in_season" in x for x in pk) and any(x["in_season"] for x in pk)
+    assert all(v == [] for k, v in by.items() if not mentions(k))
+    # suggest and pick shape the same rows: every recipe of the pool, so nothing depends on the draw
+    with A.app.test_request_context():
+        sug = CK.suggest("untried", n=500, seed="1")["recipes"]
+        pk = CK.pick("new", n=500, seed="1")["recipes"]
+    for rows in (sug, pk):
+        got = {x["name"]: x["in_season"] for x in rows}
+        assert got["Lamb Curry with Raita"] == ["lamb"]
+        assert all(v == [] for k, v in got.items() if not mentions(k))
+    # the routes carry the field too (a filter that guarantees a match for pick, a seed for both)
+    assert all("in_season" in x for x in c.get("/admin/api/suggest?mode=untried&n=20").json["recipes"])
+    routed = c.get("/admin/api/pick?n=50&mode=new&with=lamb&seed=1").json["recipes"]
+    assert routed and all(x["in_season"] == ["lamb"] for x in routed)
 
 
 def test_a_recipe_matching_several_in_season_ingredients_lists_them_all_with_one_boost(c, monkeypatch):

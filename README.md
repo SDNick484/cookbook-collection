@@ -474,6 +474,13 @@ Editors can give each book an overall rating of 0–5 stars, in half stars.
 - Ratings appear on the catalog cards, and **Top rated** sorts by them, with unrated books last. Like recipe ratings, they're visible only to editors, not the public catalog.
 - The rating is also in the CSV export and in the private MCP's book results.
 
+## Favorites and highly rated recipes
+Two editor-only lists under **More → Lists**, for when you want a dish you know turns out well.
+- **Favorites** (`/admin#/favorites`) holds only the recipes an editor marked with ♥. Tap ♡ beside a recipe on its book's page (or in an Ask answer), or tick **Favorite** in the recipe's ✎ editor. A good rating never adds a dish here on its own, so a 9/10 cassoulet that's too much work for a weeknight can stay off it.
+- **Highly rated** (`/admin#/rated`) is every recipe with an average rating of 8 or more, favorite or not. The average is taken over the Dinner Log ratings matched to the recipe, or the rating typed on the recipe when Dinner Log has none, so a dish that scored 9 once and 6 twice is left out. Tap ♡ on a row to make it a favorite. Stats → **Best-rated recipes** links to it.
+- Both lists are sorted best first: by rating, then by times made (favorites with no rating come last). Each row shows the book, the page, how often and when it was last made; tapping it opens the book at that recipe.
+- ♥ is separate from ★ (want to try), and the Cook page's **Old favorites**, Dinner Log's picker and the MCP still go by rating alone. It's in Recent changes (with undo) and the JSON export, and never in the public catalog or the public MCP.
+
 ## Digital copies
 Editors can mark a book as one they hold as a file: **PDF**, **EPUB**, or **Kindle**. Leave it as **None** for a book with no file.
 - Set it with the **Digital copy** menu on the **Edit book** form. A book that is only a file is an ordinary catalog book with no shelf location (there is no separate status for it). Its page says "no shelf location" beside the badge.

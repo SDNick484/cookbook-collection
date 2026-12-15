@@ -181,8 +181,9 @@ def _book_vals(src, cols, label, rep):
 def _recipe_vals(src, cols, label, rep):
     A = _app()
     vals = _typed(cols, src, skip={"id", "book_id", "uid", "created_at", "page_sort"})
-    if "want_to_try" in vals:
-        vals["want_to_try"] = 1 if vals["want_to_try"] else 0
+    for k in ("want_to_try", "favorite"):
+        if k in vals:
+            vals[k] = 1 if vals[k] else 0
     r = vals.get("rating")
     if r is not None and not 0 <= r <= 10:
         rep.warnings.append(f"{label}: rating {r} is not 0-10, left empty")

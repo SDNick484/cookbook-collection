@@ -392,3 +392,18 @@ def test_editor_insights_screens(w, server, book):
     w.page.wait_for_load_state("networkidle")
     assert w.page.locator(".cookbar .seg button.on").inner_text() == "From a neglected book"
     w.assert_clean("insights screens")
+
+
+def test_favorites_screens(w, server, book):
+    """More -> Favorites and Highly rated, with a row on each, render with no CSP violation or script error."""
+    c = A.app.test_client()
+    rid = c.get(f"/admin/api/books/{book}").json["recipes"][0]["id"]
+    assert c.put(f"/admin/api/recipes/{rid}", json={"favorite": True, "rating": 9}).status_code == 200
+    w.goto(f"{server}/admin#/favorites")   # checks the CSP header; the second is a hash change, with no response
+    for path, title in (("favorites", "Favorites"), ("rated", "Highly rated")):
+        w.page.goto(f"{server}/admin#/{path}")
+        w.page.get_by_role("heading", name=title).wait_for()
+        w.page.locator("#best li", has_text="CSP Test Kitchen").wait_for()
+    w.page.locator("#best button.fav.on").first.click()
+    w.page.locator("#best button.fav:not(.on)").first.wait_for()
+    w.assert_clean("favorites screens")

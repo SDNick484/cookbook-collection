@@ -162,6 +162,8 @@ async function route() {
     if (path === "photos") return await photosView();
     if (path === "add" && ADMIN) return await addView();
     if (path === "try" && ADMIN) return await tryView();
+    if (path === "favorites" && ADMIN) return await bestView("favorites");
+    if (path === "rated" && ADMIN) return await bestView("rated");
     if (path === "review" && ADMIN) return await reviewView();
     if (path === "more" && ADMIN) return await moreView();
     if (path === "wanted" && ADMIN) return await wantedView();
@@ -383,6 +385,23 @@ const whereHTML = (r) => r.url ? `<a class="pg web" href="${esc(r.url)}" target=
 // Stable uids for Dinner Log to store beside the ids (ids are reused after a delete; uids never are).
 const uidParams = (r) => [["cookbook_book_uid", r.book_uid || S.bookUid], ["cookbook_recipe_uid", r.uid]]
   .filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join("");
+// The two flags on a recipe row, each saved on its own: ★ want to try (a to-cook list) and ♥ favorite (a dish we
+// trust). [field, on, off, label]
+const FLAGS = { want: ["want_to_try", "★", "☆", "Want to try"], fav: ["favorite", "♥", "♡", "Favorite"] };
+const flagButton = (r, cls) => {
+  const [k, on, off, label] = FLAGS[cls];
+  return `<button title="${label}" aria-label="${label}: ${esc(r.name)}" aria-pressed="${!!r[k]}" class="${cls} ${r[k] ? "on" : ""}">${r[k] ? on : off}</button>`;
+};
+function bindFlags(li, r) {
+  for (const [cls, [k, on, off]] of Object.entries(FLAGS)) {
+    const b = $("." + cls, li);
+    if (b) b.onclick = () => busy(b, async () => {
+      await api("recipes/" + r.id, { method: "PUT", body: { [k]: !r[k] } });
+      r[k] = !r[k];
+      b.classList.toggle("on", !!r[k]); b.textContent = r[k] ? on : off; b.setAttribute("aria-pressed", !!r[k]);
+    });
+  }
+}
 function recipeRow(r) {
   // From Dinner Log: editors see "made 3× · last Oct 12 · 8/10" (average rating); the public view gets only the
   // count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
@@ -398,7 +417,7 @@ function recipeRow(r) {
     ${ADMIN ? `<span class="acts">${S.features && S.features.dinnerlog_url && S.bookTitle ? `<a class="log" title="Log this dinner in Dinner Log" aria-label="Log ${esc(r.name)} in Dinner Log" target="_blank" rel="noopener"
         href="${esc(S.features.dinnerlog_url)}/new?source_type=${r.has_detail ? "original" : "cookbook"}&source_title=${encodeURIComponent(S.bookTitle)}&source_detail=${encodeURIComponent(r.page || r.url || "")}&cookbook_book_id=${r.book_id}&cookbook_recipe_id=${r.id}${uidParams(r)}&name=${encodeURIComponent(r.heading && r.name[0] === r.name[0].toLowerCase() ? r.heading + ", " + r.name : r.name)}">🍽</a>` : ""}
       <button title="${nph ? `${nph} photo${nph > 1 ? "s" : ""}` : "Add photos"}" aria-label="${nph ? `Photos (${nph})` : "Add photos"}: ${esc(r.name)}" class="pho ${nph ? "on" : ""}"><span aria-hidden="true">📷${nph ? `<span class="n">${nph}</span>` : ""}</span></button>
-      <button title="Want to try" aria-label="Want to try: ${esc(r.name)}" aria-pressed="${!!r.want_to_try}" class="want ${r.want_to_try ? "on" : ""}">${r.want_to_try ? "★" : "☆"}</button>
+      ${flagButton(r, "want")}${flagButton(r, "fav")}
       <button title="Edit" aria-label="Edit ${esc(r.name)}" class="edit">✎</button></span>` : ""}</li>`;
 }
 /* ---------- digital copy: add a PDF or EPUB to a book, and follow the reading of it ---------- */
@@ -659,11 +678,7 @@ async function bookView(id, focus) {
   dinnersPanel(b);
   const bindRows = (cur) => $$("#rl li").forEach((li) => {
     const r = cur.recipes.find((x) => x.id === +li.dataset.id);
-    $(".want", li).onclick = () => busy($(".want", li), async () => {
-      await api("recipes/" + r.id, { method: "PUT", body: { want_to_try: !r.want_to_try } });
-      r.want_to_try = !r.want_to_try; const b2 = $(".want", li);
-      b2.classList.toggle("on", !!r.want_to_try); b2.textContent = r.want_to_try ? "★" : "☆"; b2.setAttribute("aria-pressed", !!r.want_to_try);
-    });
+    bindFlags(li, r);
     $(".edit", li).onclick = () => cur.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
       : recipeDialog(r, id, () => bookView(id));
     $(".pho", li).onclick = () => photoDialog(r, () => bookView(id));
@@ -754,15 +769,11 @@ function askView() {
     S.askThread = []; S.askLeft = ASK_MAX; S.askErr = ""; S.askDraft = inp.value; askView();
   };
   if ($("#ask-retry")) $("#ask-retry").onclick = send;
-  // Each answer binds its own rows: the same recipe can appear in several turns, each with its own star state.
+  // Each answer binds its own rows: the same recipe can appear in several turns, each with its own star and heart.
   $$(".ask-a[data-turn] li[data-id]").forEach((li) => {
     const t = T[+li.closest(".ask-a").dataset.turn];
     const r = t && (t.items || []).find((i) => i.kind === "recipe" && i.id === +li.dataset.id);
-    if (r) $(".want", li).onclick = () => busy($(".want", li), async () => {
-      await api("recipes/" + r.id, { method: "PUT", body: { want_to_try: !r.want_to_try } });
-      r.want_to_try = !r.want_to_try; const b2 = $(".want", li);
-      b2.classList.toggle("on", !!r.want_to_try); b2.textContent = r.want_to_try ? "★" : "☆"; b2.setAttribute("aria-pressed", !!r.want_to_try);
-    });
+    if (r) bindFlags(li, r);
   });
 }
 
@@ -900,6 +911,7 @@ function recipeDialog(r, bookId, done) {
       <label class="f">Index heading <input name="heading" value="${esc(v.heading)}" placeholder="e.g. Chicken"></label>
       <label class="f">Page<input name="page" value="${esc(v.page)}" inputmode="numeric"></label></div>
     <label class="chk"><input type="checkbox" name="want_to_try" ${v.want_to_try ? "checked" : ""}> Want to try</label>
+    <label class="chk"><input type="checkbox" name="favorite" ${v.favorite ? "checked" : ""}> Favorite</label>
     <div class="row2">
       <label class="f">Rating (0–10)<input name="rating" type="number" min="0" max="10" step="0.5" value="${v.rating ?? ""}"></label>
       <label class="f">Last made<input name="last_made" type="date" value="${esc(v.last_made)}"></label></div>
@@ -914,7 +926,7 @@ function recipeDialog(r, bookId, done) {
   d.addEventListener("close", async () => {
     if (d.returnValue === "save") {
       const fd = new FormData($("form", d));
-      const body = Object.fromEntries(fd); body.want_to_try = fd.has("want_to_try");
+      const body = Object.fromEntries(fd); body.want_to_try = fd.has("want_to_try"); body.favorite = fd.has("favorite");
       try {
         await api(r ? "recipes/" + r.id : `books/${bookId}/recipes`, { method: r ? "PUT" : "POST", body });
         toast(r ? "Saved" : "Recipe added"); done();
@@ -1901,6 +1913,32 @@ async function tryView() {
       <ul class="rlist">${g.list.map((r) => `<li><div class="rn">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</div>
       ${whereHTML(r)}</li>`).join("")}</ul>`).join("") || `<div class="empty">Star recipes on a book's page to add them here.</div>`}`;
 }
+// Favorites (♥, only what an editor marked) and Highly rated (an average of 8 or more, favorite or not), best first.
+// A row opens the book at the recipe; its ♥ adds or removes the favorite in place, so a slip can be tapped back.
+const BEST = {
+  favorites: { title: "Favorites", api: "favorites", other: ["rated", "Highly rated"],
+    intro: "The dishes you trust, marked with ♥ on a book's page or in a recipe's editor. A high rating alone doesn't put a dish here.",
+    empty: "Nothing yet. Tap ♡ beside a recipe on its book's page, or on Highly rated, to add it." },
+  rated: { title: "Highly rated", api: "highly-rated", other: ["favorites", "Favorites"],
+    intro: "Every recipe with an average rating of 8 or more: Dinner Log's ratings, or the rating typed on the recipe. Tap ♡ to make one a favorite.",
+    empty: "No recipe has an average rating of 8 or more yet." },
+};
+function bestRow(r) {
+  const made = r.times_made ? `made ${r.times_made}×${r.last_made ? ` · last ${fmtDay(r.last_made)}` : ""}`
+    : r.last_made ? `made ${fmtDay(r.last_made)}` : "";
+  return `<li data-id="${r.id}"><div class="rn"><a href="#/book/${r.book_id}?recipe=${r.id}">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</a>
+    <div class="bk">${esc(r.book_title)}${made ? " · " + made : ""}</div></div>
+    ${r.rating != null ? `<span class="rating" title="Average rating">${num(r.rating)}/10</span>` : ""}
+    ${whereHTML(r)}<span class="acts">${flagButton(r, "fav")}</span></li>`;
+}
+async function bestView(which) {
+  const B = BEST[which];
+  const { recipes } = await api(B.api);
+  view.innerHTML = `<h1 style="margin-top:18px">${B.title} <span class="muted small">${recipes.length || ""}</span></h1>
+    <p class="small muted" style="margin-top:0">${B.intro} See also <a href="#/${B.other[0]}">${B.other[1]}</a>.</p>
+    ${recipes.length ? `<ul class="rlist" id="best">${recipes.map(bestRow).join("")}</ul>` : `<div class="empty">${B.empty}</div>`}`;
+  $$("#best li").forEach((li) => bindFlags(li, recipes.find((r) => r.id === +li.dataset.id)));
+}
 async function reviewView() {
   const [{ books }, { recipes: garbled, merged }, { books: unindexed }] = await Promise.all([
     api("books?review=1&sort=title"), api("recipes/garbled"), api("books?unindexed=1&sort=title")]);
@@ -1943,6 +1981,7 @@ async function moreView() {
       <p class="small muted" style="margin-top:0">Who changed which book, recipe or shelf, and when. Undo a change or a whole import from here.</p>
       <a class="btn primary" href="#/changes">Open recent changes</a></div>
     <div class="panel"><h3>Lists</h3><div class="actions" style="margin:0">
+      <a class="btn" href="#/favorites">Favorites</a><a class="btn" href="#/rated">Highly rated</a>
       <a class="btn" href="#/try">Want to try</a><a class="btn" href="#/review">Needs review</a>
       <a class="btn" href="#/stats">Dinner Log matching</a></div></div>
     <div class="panel"><h3>Use with Claude (MCP)</h3>
@@ -2616,7 +2655,7 @@ async function statsView() {
         <span class="vv">${m.n || ""}</span><span class="vf" style="height:${(m.n / mmax) * 100}%"></span><span class="vl">${m.label}</span></div>`).join("")}</div></div>` : ""}
     <div class="cols">
       <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => `, last ${fmtDay(r.last)}`) : `<p class="small muted">Nothing from Dinner Log yet.</p>`}</div>
-      <div class="panel"><h3>Best-rated recipes</h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
+      <div class="panel"><h3>Best-rated recipes <a class="small" href="#/rated">All rated 8+ →</a></h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
       <div class="panel"><h3>Cuisines</h3><p class="small muted" style="margin-top:0">Books per cuisine${(s.cuisines.find((c) => c.name === "(none)") || {}).books ? ` · ${s.cuisines.find((c) => c.name === "(none)").books} books have no cuisine set` : ""}</p>${hbars(s.cuisines.filter((c) => c.name !== "(none)").slice(0, 14), (r) => r.name, (r) => r.books, (r) => r.name === "(none)" ? "#/" : `#/?cuisine=${encodeURIComponent(r.name)}`, (r) => ` books, ${r.cooked} dinners`)}</div>
       <div class="panel"><h3>Off the shelf <span class="muted small">${s.off_shelf.length}</span></h3>${s.off_shelf.length ? `<ul class="rlist">${s.off_shelf.map((b) => `<li><div class="rn"><a href="#/book/${b.id}">${esc(b.title)}</a></div><span class="pg">since ${fmtDay(b.out_since)}</span></li>`).join("")}</ul>` : `<p class="small muted">Everything's on the shelf. Use “Pulled out” on a book's page.</p>`}</div>
     </div>

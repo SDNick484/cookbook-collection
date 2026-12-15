@@ -169,6 +169,9 @@ def verify(old_data, new_data, base, health, log_text):
           "books gained the digital column, empty for every old book")
     check("digital" not in {r[1] for r in old.execute("PRAGMA table_info(books)")},
           "the old database had no digital column")
+    recipe_cols = {r[1] for r in new.execute("PRAGMA table_info(recipes)")}
+    check("favorite" in recipe_cols and count(new, "recipes", "WHERE favorite <> 0") == 0,
+          "recipes gained the favorite column, off for every old recipe")
     job_cols = {r[1] for r in new.execute("PRAGMA table_info(photo_jobs)")}
     check("owner" in job_cols, "photo_jobs gained the owner column")
     offer_cols = [r[1] for r in new.execute("PRAGMA table_info(want_offers)")]

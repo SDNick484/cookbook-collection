@@ -406,7 +406,7 @@ def detail_ids(con, ids, *, private):
 
 
 # ------------------------------------------------------------------ read API
-PRIVATE_EXTRA = ("want_to_try", "rating", "notes", "last_made")  # the recipe row's own private fields
+PRIVATE_EXTRA = ("want_to_try", "favorite", "rating", "notes", "last_made")  # the recipe row's own private fields
 
 
 def recipe_full(con, row, private):
@@ -465,7 +465,7 @@ def recipe_for_model(con, row, private):
         out["note"] = "Only the index entry is here: the recipe is in the book" + (
             f" on page {full['page']}." if full["page"] else ".")
     if private:
-        out.update({k: full[k] for k in ("want_to_try", "rating", "notes") if full.get(k) not in (None, "", 0)})
+        out.update({k: full[k] for k in ("want_to_try", "favorite", "rating", "notes") if full.get(k) not in (None, "", 0)})
     return out
 
 

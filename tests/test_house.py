@@ -722,7 +722,8 @@ def detailed():
 
 def test_details_of_a_public_cookbook_recipe_are_hidden_from_anonymous_readers(c, detailed):
     r = c.get(f"/api/recipes/by-uid/{detailed['uid']}", environ_base=ANON)
-    assert r.status_code == 200 and SECRET not in r.text and "2031" not in r.text  # nor when they were written
+    assert r.status_code == 200 and SECRET not in r.text and "2031-01-02" not in r.text  # nor when they were written
+    # (the date, not the year alone: the response carries two random hex uids, and one may contain "2031")
     assert (r.json["name"], r.json["heading"], r.json["page"]) == ("Plain Braise", "Mains", "42")
     assert r.json["detail"] is None and r.json["ingredients"] == [] and r.json["steps"] == []
     assert c.get(f"/api/house/recipes/{detailed['uid']}", environ_base=ANON).status_code == 404

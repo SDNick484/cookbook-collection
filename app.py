@@ -804,8 +804,36 @@ def index():
     return resp.make_conditional(request)
 
 
+def render_service_worker(static_dir, version, hashes):
+    """static/sw.js with this release's VERSION (the page's ETag) and the hashed asset URLs the page names filled in.
+    Any change to the page or its assets changes these bytes, which is what makes a browser install the new worker."""
+    js = (static_dir / "sw.js").read_text(encoding="utf-8")
+    for name, value in (("__VERSION__", json.dumps(version)),
+                        ("__SHELL_ASSETS__", json.dumps([f"/static/{n}?v={h}" for n, h in sorted(hashes.items())]))):
+        assert js.count(name) == 1, f"sw.js must name {name} once"
+        js = js.replace(name, value)
+    body = js.encode("utf-8")
+    return body, hashlib.sha256(body).hexdigest()[:16]
+
+
+_SW = render_service_worker(APP_DIR / "static", _INDEX_ETAG, _ASSET_HASHES)
+
+
+@app.get("/sw.js")
+def service_worker():
+    """The offline worker (README, "Offline recipe pages"). It lives at the site root so its scope is the whole site,
+    and it is never cached for long: a browser compares these bytes on every navigation and installs a changed one."""
+    body, etag = _SW
+    resp = Response(body, mimetype="text/javascript")
+    resp.set_etag(etag)
+    resp.cache_control.no_cache = True
+    return resp.make_conditional(request)
+
+
 @app.get("/static/<path:p>")
 def static_files(p):
+    if p == "sw.js":
+        abort(404)  # only /sw.js, with its version filled in; this copy would register with the wrong scope
     # A URL carrying the file's current content hash can never change meaning, so it may be cached for good.
     # Any other URL (no hash, or an old one from a page cached before a deploy) keeps the short lifetime.
     hashed = p in _ASSET_HASHES and request.args.get("v") == _ASSET_HASHES[p]

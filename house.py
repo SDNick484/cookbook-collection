@@ -24,6 +24,8 @@ HOUSE_BOOK_TITLE = (os.environ.get("HOUSE_BOOK_TITLE") or "").strip().strip("'\"
 # Exact scheme://host[:port] matches only; relative paths on this site are always allowed. Empty = only those.
 RETURN_URL_ORIGINS_RAW = os.environ.get("RETURN_URL_ORIGINS", "")
 VISIBILITIES = ("public", "members")
+# On an editor's recipe read: static/sw.js keeps only marked answers (README, "Offline recipe pages").
+OFFLINE_MARK = "X-Offline-Ok"
 
 SCHEMA = """
 CREATE UNIQUE INDEX IF NOT EXISTS books_one_house ON books(kind) WHERE kind = 'house';
@@ -485,7 +487,12 @@ def recipe_by_uid(uid, private, house_only=False):
     row = find_recipe(con, uid, private, house_only)
     if not row:
         abort(make_err(404, "No such recipe"))
-    return jsonify(recipe_full(con, row, private))
+    resp = jsonify(recipe_full(con, row, private))
+    if private and g.get("editor"):
+        # static/sw.js keeps an offline copy of an editor's recipe read only when it carries this mark: a signed-in
+        # editor's answer, not Dinner Log's READ_TOKEN read (g.editor None) and not anything a proxy put in its place.
+        resp.headers[OFFLINE_MARK] = "editor"
+    return resp
 
 
 def house_book(con, private):

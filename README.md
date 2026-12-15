@@ -234,6 +234,35 @@ afterwards, the setting only names a new one) and can't be deleted or shelved.
 | `HOUSE_BOOK_TITLE` | `House Recipes` | Title of the house book when it is first created |
 | `RETURN_URL_ORIGINS` | empty | Origins (`scheme://host[:port]`, comma separated) the recipe editor may return to after a save; paths on this site are always allowed |
 
+## Offline recipe pages
+A recipe page an editor opened recently can be read again with no connection, for the store with one bar of signal.
+Sign in to `/admin` on the phone once with a connection, then open the recipes you'll need. Later, with no connection
+(or one so slow that it hasn't answered in 4 seconds), the page, its ingredients and steps, the scaling, the step
+timers and the ingredient checklist all work from the copy on the phone, and a note says it's the saved copy.
+
+- **What is kept:** the page itself and its script and stylesheet, and each recipe page's recipe as you last opened it
+  with a connection: the 30 most recently opened, none older than 7 days. Nothing else: no book pages, catalog,
+  search, Cook page, photos or covers, and nothing from the public site's `/api`. With a connection every page is
+  fetched fresh as before; the copy is only used when the network doesn't answer (or the server answers with a 5xx).
+- **Offline is read-only.** Other pages, and a recipe that wasn't opened on this phone, say you're offline. Buttons
+  that change something (★, ♥, Edit's Save) stay, and fail at once with "You're offline"; nothing is queued.
+- **Who can read the copies:** only the editor (`/admin`) pages, in the browser that opened them. The public site never
+  asks for them, so a visitor using the same browser at `/` sees only the public catalog, online or not. Only a recipe
+  read that the app marked as a signed-in editor's (the `X-Offline-Ok: editor` header) is kept, never an Access sign-in
+  page, a redirect or an error. As soon as the site says this browser is no longer signed in as an editor (Access
+  redirects `/admin` to its sign-in page, or a read is refused), and when you sign out at `/cdn-cgi/access/logout`,
+  every kept recipe is deleted. If your Access session runs out while the phone is offline, the copies still read
+  until the phone is back online; the next page load then goes to the Access sign-in, and the copies are gone.
+  Offline, nothing can check who is holding the phone: the copies are as private as the phone's browser.
+- **Clearing them:** sign out of Access (`/cdn-cgi/access/logout`), or remove the site's stored data in the browser's
+  settings for `cookbooks.example.com` (Chrome on Android: **⋮ → Settings → Site settings → All sites**, then the site
+  and its delete button; Safari on iPhone: **Website Data** under Safari's **Advanced** settings, then swipe left on the
+  site). Either way, the next visit to `/admin` with a connection starts over.
+- **Updates:** the offline worker is `/sw.js`, built from `static/sw.js` with the current release's page version in
+  it and served `no-cache`. The browser fetches it on every page load, so a new release replaces the worker (and drops
+  the old page and script copies) the next time the editor is opened with a connection. Only a signed-in editor's
+  browser installs the worker; the public site never does.
+
 ## Wanted books
 Keep a list of cookbooks you want to buy, both books already out and ones not released yet, without them showing up as part of the collection.
 

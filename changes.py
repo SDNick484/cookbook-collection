@@ -733,6 +733,8 @@ def describe(k, b, a, paths):
     """One field's change in words."""
     if k == "want_to_try":
         return "starred" if a else "unstarred"
+    if k == "favorite":
+        return "added to favorites" if a else "taken off favorites"
     if k == "signed":
         return "marked signed" if a else "marked not signed"
     if k in ("tags", "authors"):

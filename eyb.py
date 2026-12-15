@@ -61,7 +61,7 @@ def garbled_twin(garbled, good):
 
 
 def merge_recipe(con, src, dst, rec=None):
-    """Fold recipe `src` into `dst`, keeping its ingredient tags, star, rating, notes, photos and Dinner Log links.
+    """Fold recipe `src` into `dst`, keeping its ingredient tags, star, ♥, rating, notes, photos and Dinner Log links.
     Recorded in `rec` (a changes.Recorder: `dst` updated, `src` deleted), or as a merge of its own without one."""
     import changes
     own = changes.Recorder(con, op="merge", bulk=True) if rec is None else None
@@ -72,6 +72,7 @@ def merge_recipe(con, src, dst, rec=None):
                 "SELECT ?, ingredient_id FROM recipe_ingredients WHERE recipe_id=?", (dst, src))
     con.execute("""UPDATE recipes SET
         want_to_try = max(want_to_try, (SELECT want_to_try FROM recipes WHERE id=:s)),
+        favorite = max(favorite, (SELECT favorite FROM recipes WHERE id=:s)),
         rating = coalesce(rating, (SELECT rating FROM recipes WHERE id=:s)),
         notes = coalesce(notes, (SELECT notes FROM recipes WHERE id=:s)),
         heading = coalesce(heading, (SELECT heading FROM recipes WHERE id=:s)),

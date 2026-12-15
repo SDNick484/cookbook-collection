@@ -129,6 +129,12 @@ def migrate_digital(con):
         con.execute(f"ALTER TABLE books ADD COLUMN digital TEXT CHECK (digital IS NULL OR digital IN ({kinds}))")
 
 
+def migrate_favorite(con):
+    """recipes.favorite (the editor's ♥, cook.best_list) for databases from before it existed: 0 for every row."""
+    if "favorite" not in [r[1] for r in con.execute("PRAGMA table_info(recipes)")]:
+        con.execute("ALTER TABLE recipes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+
+
 # Shelf locations: a tree (room > area > shelf, any depth). A book is in at most one (`books.location_id`; the
 # location SET NULLs when deleted, and a location's children go with it). `books.location` is the free text this
 # replaced: it stays, frozen, so the previous release still runs if you roll back, and nothing reads or writes it.
@@ -265,6 +271,7 @@ def _init_db_locked():
     changes.migrate(con)  # the change history; prunes rows older than CHANGES_KEEP_DAYS
     migrate_uids(con)
     migrate_digital(con)
+    migrate_favorite(con)
     migrate_locations(con)
     old = con.execute("SELECT sql FROM sqlite_master WHERE name='recipes_fts'").fetchone()
     if old and "content=" in old[0]:  # the old index read unfolded text straight from recipes; replace it
@@ -1592,7 +1599,7 @@ def upload_cover(book_id):
 
 
 # ---- recipes
-RECIPE_FIELDS = ("name", "heading", "page", "want_to_try", "rating", "notes", "last_made")
+RECIPE_FIELDS = ("name", "heading", "page", "want_to_try", "favorite", "rating", "notes", "last_made")
 
 
 def recipe_values(data):
@@ -1601,7 +1608,7 @@ def recipe_values(data):
         if k not in data:
             continue
         v = data[k]
-        if k == "want_to_try":
+        if k in ("want_to_try", "favorite"):
             v = 1 if v else 0
         elif k == "rating":
             try:

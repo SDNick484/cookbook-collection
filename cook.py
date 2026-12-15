@@ -426,6 +426,51 @@ def stats_route():
     return jsonify(stats())
 
 
+# ======================================================== favorites and highly rated
+# Two editor lists of dishes we trust. Favorites are the recipes an editor marked with ♥ (recipes.favorite), and only
+# those: a good rating never makes a favorite, since some dishes rate well and are still too much work for a weeknight.
+# Highly rated is every recipe whose rating is at least HIGH_RATING, favorite or not. Its rating is the average of the
+# Dinner Log ratings matched to it, else the rating typed on the recipe (as Stats' best-rated panel works it out): an
+# average, so a dish that scored 9 once and 6 twice is not called reliable. Both are editor-only.
+HIGH_RATING = PICK_FAV_MIN   # the same line Dinner Log's picker draws for a favorite
+LIST_MAX = 1000
+LIST_SQL = (
+    "SELECT r.id, r.uid, r.name, r.heading, r.page, r.url, r.favorite, r.want_to_try, r.book_id, "
+    "b.title AS book_title, b.kind, h.n AS times_made, coalesce(h.last, r.last_made) AS last_made, "
+    "round(coalesce(h.avg, r.rating), 1) AS rating "
+    "FROM recipes r JOIN books b ON b.id=r.book_id "
+    "LEFT JOIN (SELECT recipe_id, count(*) AS n, max(day) AS last, avg(rating) AS avg FROM cooked "
+    "WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h ON h.recipe_id=r.id "
+    f"WHERE {core.IN_COLLECTION} AND ")
+
+
+def best_list(con, which):
+    """`favorites` or `rated`, best first: by rating (unrated favorites last), then times made, then name."""
+    score = "round(coalesce(h.avg, r.rating), 1)"
+    where = "r.favorite=1" if which == "favorites" else f"{score} >= {HIGH_RATING}"
+    rows = con.execute(LIST_SQL + where + f" ORDER BY {score} IS NULL, {score} DESC, coalesce(h.n, 0) DESC, "
+                       "fold(r.name) LIMIT ?", (LIST_MAX,))
+    rows = rows.fetchall()
+    import house
+    full = house.detail_ids(con, [r["id"] for r in rows], private=True)   # editor-only lists: every recipe's details
+    return [{**dict(r), "favorite": bool(r["favorite"]), "want_to_try": bool(r["want_to_try"]),
+             "times_made": r["times_made"] or 0, "has_detail": r["id"] in full} for r in rows]
+
+
+@app.get("/admin/api/favorites")
+@editor_required
+def favorites_route():
+    dinnerlog.ensure_synced()
+    return jsonify(recipes=best_list(db(), "favorites"))
+
+
+@app.get("/admin/api/highly-rated")
+@editor_required
+def highly_rated_route():
+    dinnerlog.ensure_synced()
+    return jsonify(recipes=best_list(db(), "rated"), min_rating=HIGH_RATING)
+
+
 def migrate(con):
     cols = [r[1] for r in con.execute("PRAGMA table_info(books)")]
     if "out_since" not in cols:

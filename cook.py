@@ -74,6 +74,57 @@ QUIET_BOOK = ("b.kind IS NULL "
               "AND b.id NOT IN (SELECT book_id FROM recipes WHERE last_made >= ?)")
 
 
+# Ingredients in season by month (1 = January), for a temperate Northern Hemisphere and deliberately generic. A name
+# is matched exactly like an ingredient chip (ingredients.ingredient_condition): the tag it resolves to, the title, or
+# a house recipe's ingredient lines, so write it the way the chips are named (plural where EYB's are).
+SEASONS = {
+    1: ("blood oranges", "grapefruit", "kale", "leeks", "brussels sprouts", "cabbage", "parsnips", "celery root",
+        "radicchio", "winter squash", "turnips"),
+    2: ("blood oranges", "grapefruit", "kale", "leeks", "cabbage", "parsnips", "celery root", "radicchio", "turnips",
+        "beets", "fennel"),
+    3: ("leeks", "kale", "spinach", "radishes", "fennel", "artichokes", "rhubarb", "watercress", "chives"),
+    4: ("asparagus", "artichokes", "peas", "radishes", "spinach", "rhubarb", "watercress", "fava beans", "morels",
+        "ramps"),
+    5: ("asparagus", "peas", "strawberries", "rhubarb", "radishes", "fava beans", "artichokes", "spinach",
+        "watercress", "mint"),
+    6: ("strawberries", "peas", "cherries", "zucchini", "green beans", "fava beans", "apricots", "basil",
+        "cucumbers", "beets"),
+    7: ("tomatoes", "corn", "zucchini", "peaches", "cherries", "green beans", "cucumbers", "basil", "blueberries",
+        "eggplant", "bell peppers", "apricots"),
+    8: ("tomatoes", "corn", "peaches", "eggplant", "zucchini", "bell peppers", "figs", "basil", "cucumbers",
+        "green beans", "plums", "melon", "blueberries"),
+    9: ("tomatoes", "corn", "apples", "pears", "figs", "eggplant", "bell peppers", "plums", "grapes", "winter squash",
+        "chard", "fennel"),
+    10: ("apples", "pears", "winter squash", "pumpkin", "sweet potatoes", "brussels sprouts", "cauliflower",
+         "broccoli", "kale", "cranberries", "grapes", "fennel", "chard"),
+    11: ("apples", "pears", "pumpkin", "winter squash", "sweet potatoes", "brussels sprouts", "cranberries",
+         "cauliflower", "kale", "parsnips", "turnips", "leeks", "celery root", "pomegranate"),
+    12: ("winter squash", "brussels sprouts", "cranberries", "oranges", "grapefruit", "clementines", "kale", "leeks",
+         "parsnips", "celery root", "sweet potatoes", "pomegranate", "cabbage"),
+}
+SEASON_BOOST = 1.5   # a recipe using at least one ingredient in season this month; one boost however many match
+
+
+def in_season_for(con, month, ids):
+    """{recipe id: [in-season ingredient names it uses]} for the recipes in `ids`: one statement however long the
+    month's list is (a UNION ALL, one arm per ingredient), matched like the ingredient chips."""
+    import ingredients
+    names = SEASONS.get(month, ())
+    arms, args = [], []
+    for name in names:
+        cond, a = ingredients.ingredient_condition(con, name, private=True)
+        arms.append(f"SELECT r.id AS rid, ? AS ing FROM recipes r WHERE {cond}")
+        args += [name, *a]
+    found = {}
+    if arms and ids:
+        wanted = set(ids)
+        for rid, ing in con.execute(" UNION ALL ".join(arms), args):
+            if rid in wanted:
+                found.setdefault(rid, []).append(ing)
+    order = {n: i for i, n in enumerate(names)}
+    return {rid: sorted(set(v), key=order.get) for rid, v in found.items()}
+
+
 def pick_terms(raw):
     """'chicken, leeks' -> ['chicken', 'leeks']: trimmed, de-duplicated by fold(), at most PICK_MAX_TERMS."""
     out, seen = [], set()
@@ -99,7 +150,9 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
              effort; `title_only` lists the ones with no tag at all.
     Order: a weighted random draw, best candidates first, reproducible for a seed (so paging through it is stable).
     Weight: the ingredient match score (title beats tag, see ingredients.ranked), x star_boost for starred recipes
-    outside fav, and in fav 1 + how far the rating clears the bar. A book's first recipe comes before any book's
+    outside fav, and in fav 1 + how far the rating clears the bar; then x SEASON_BOOST for a recipe that uses an
+    ingredient in season in `today`'s month (SEASONS), whatever the mode. That is a nudge to the draw, not a filter:
+    nothing is dropped, and each result lists what matched as `in_season`. A seed is reproducible within a month. A book's first recipe comes before any book's
     second, so a heavily indexed book doesn't dominate."""
     if mode not in COOK_MODES:
         raise ValueError("mode must be one of " + ", ".join(COOK_MODES))
@@ -151,6 +204,7 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
         f"{PICK_BEST} AS best, {PICK_LAST} AS last_cooked, coalesce(h.times, 0) AS times_cooked, "
         "h.avg AS cooked_avg, h.last AS dl_last" + base, args)]
 
+    seasonal = in_season_for(con, today.month, [r["id"] for r in rows])
     rng = random.Random(seed)
     keyed = []
     for r in rows:
@@ -159,6 +213,9 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
             w *= 1 + (r["best"] - PICK_FAV_MIN)
         elif r["want_to_try"]:
             w *= star_boost
+        r["in_season"] = seasonal.get(r["id"], [])
+        if r["in_season"]:
+            w *= SEASON_BOOST
         r["match"] = scored[r["id"]]["match"] if r["id"] in scored else None
         keyed.append((rng.random() ** (1.0 / w), r))  # Efraimidis–Spirakis: weighted order in one sort
     keyed.sort(key=lambda kr: -kr[0])
@@ -186,7 +243,7 @@ def suggest(mode="want", cuisine=None, tag=None, n=5, seed=None):
         raise ValueError("unknown mode")
     res = cook_rank(SUGGEST_TO_COOK[mode], cuisine=cuisine, tag=tag, seed=seed, n=n)
     keys = ("id", "name", "heading", "page", "url", "want_to_try", "rating", "notes", "last_made",
-            "book_id", "book_title", "cuisine", "status")
+            "book_id", "book_title", "cuisine", "status", "in_season")
     recipes = []
     for r in res["recipes"]:
         d = {k: r[k] for k in keys}
@@ -245,7 +302,7 @@ def cook_route():
                 "book_status": r["status"],
                 "online": r["kind"] == "online", "house": r["kind"] == "house", "starred": bool(r["want_to_try"]),
                 "times_made": r["times_cooked"], "last_made": r["last_cooked"], "best_rating": r["best"] or None,
-                "match": r["match"], "photo": thumbs.get(r["id"])} for r in res["recipes"]]
+                "match": r["match"], "in_season": r["in_season"], "photo": thumbs.get(r["id"])} for r in res["recipes"]]
     return jsonify(mode=res["mode"], label=COOK_MODES[res["mode"]], include=include, title_only=res["title_only"],
                    pool=res["pool"], limit=limit, offset=res["offset"], next_offset=res["next_offset"],
                    recipes=recipes)
@@ -268,7 +325,8 @@ def pick(mode="any", include=(), exclude=(), n=10, rest_days=21, seed=None, toda
             "book_id": r["book_id"], "book_uid": r["book_uid"], "book_title": r["book_title"],
             "online": r["kind"] == "online",
             "starred": bool(r["want_to_try"]), "best_rating": r["best"] or None,
-            "last_cooked": r["last_cooked"], "times_cooked": r["times_cooked"], "match": r["match"]}
+            "last_cooked": r["last_cooked"], "times_cooked": r["times_cooked"], "match": r["match"],
+            "in_season": r["in_season"]}
            for r in res["recipes"]]
     # Dinner Log names of every dinner matched to a recipe here, so Dinner Log can leave those dishes to this
     # list (which knows their ingredient tags) instead of offering them twice.

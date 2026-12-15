@@ -329,7 +329,8 @@ def t_list_categories(a, private):
 
 def t_suggest(a, private):
     res = cook.suggest(a.get("mode") or "want", a.get("cuisine"), a.get("tag"), max(1, min(int(a.get("count") or 5), 20)))
-    res["recipes"] = [_recipe_out(r, True) for r in res["recipes"]]
+    res["recipes"] = [{**_recipe_out(r, True), **({"in_season": r["in_season"]} if r["in_season"] else {})}
+                      for r in res["recipes"]]  # in_season (this month's ingredients it uses) only when there are any
     return res
 
 

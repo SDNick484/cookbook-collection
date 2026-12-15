@@ -10,7 +10,14 @@ const S = { facets: null, q: "", cuisine: "", tag: "", author: "", publisher: ""
 async function api(path, opts = {}) {
   const o = { headers: {}, ...opts };
   if (o.body && !(o.body instanceof FormData)) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.body); }
-  const r = await fetch((path.startsWith("/") ? "" : API + "/") + path, o);
+  let r;
+  try { r = await fetch((path.startsWith("/") ? "" : API + "/") + path, o); }
+  catch {   // no answer at all: offline, a dropped connection, or (online) an expired sign-in's redirect being refused
+    const e = new Error(navigator.onLine === false ? "You're offline. This needs a connection."
+      : "Couldn't reach the server. Check the connection, or reload the page in case your sign-in has expired.");
+    e.status = 0; e.offline = true; throw e;
+  }
+  if (r.headers.get("X-Offline-Copy")) toast("Offline: showing the copy saved on this device.");   // from static/sw.js
   let data = null;
   try { data = await r.json(); } catch { /* non-JSON */ }
   if (!r.ok) {
@@ -2771,6 +2778,13 @@ async function linksView() {
 }
 
 /* ---------- boot ---------- */
+// The offline worker (static/sw.js, served at /sw.js; README, "Offline recipe pages"). Only a signed-in editor
+// registers it, so the public site never installs one. The browser fetches /sw.js again on every navigation and
+// installs a changed one.
+function registerWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* not allowed here: no offline copies */ });
+}
 // Opened from the phone's share sheet (manifest share_target): /admin?title=…&text=…&url=…
 if (ADMIN) {
   const sp = new URLSearchParams(location.search);
@@ -2787,10 +2801,14 @@ if (ADMIN) {
     else probeEditor().then((p) => { applyEditor(p); renderNav(currentRoute()); });   // after first paint: nobody waits on it
   } else {
     try { S.features = await api("features"); } catch { S.features = {}; }
-    try { await api("me"); } catch (e) {
-      const why = e.data && e.data.reason;
-      view.innerHTML = `<div class="empty">You're not signed in as an editor.${why ? `<p class="small" style="max-width:560px;margin:12px auto">${esc(why)}</p>` : ""} <a href="/">Back to the catalog</a></div>`;
-      renderNav(""); return;
+    try { await api("me"); registerWorker(); } catch (e) {
+      // No answer at all (offline at the store) goes on to the page: a recipe opened here before comes from its
+      // offline copy, and any other view says it needs a connection.
+      if (!e.offline) {
+        const why = e.data && e.data.reason;
+        view.innerHTML = `<div class="empty">You're not signed in as an editor.${why ? `<p class="small" style="max-width:560px;margin:12px auto">${esc(why)}</p>` : ""} <a href="/">Back to the catalog</a></div>`;
+        renderNav(""); return;
+      }
     }
   }
   route();

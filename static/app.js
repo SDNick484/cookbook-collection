@@ -2574,6 +2574,7 @@ async function cookView() {
         <div class="extra">${[x.starred ? `<span class="star">★ want to try</span>` : "",
           x.times_made ? `made ${x.times_made}×, last ${fmtDay(x.last_made)}` : x.last_made ? `made ${fmtDay(x.last_made)}` : "never made",
           x.best_rating != null ? `<span class="rating">${num(x.best_rating)}/10</span>` : "",
+          x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : "",
           x.book_status === "out" || x.book_status === "loaned" ? "book is off the shelf" : ""].filter(Boolean).join(" · ")}</div>
       </div></a></li>`;
   let seq = 0, next = null;

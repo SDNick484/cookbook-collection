@@ -376,6 +376,7 @@ table.zip .ztag { width: 100%; min-width: 9em; font: inherit; padding: 3px 6px; 
 .cook .cthumb { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; flex: none; background: var(--chip); }
 .cook .cbody { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .cook .star { color: var(--warn); font-weight: 600; }
+.cook .season { color: var(--accent); font-weight: 600; }
 .cooklist .empty { padding: 28px 0; }
 .rlist li.hl { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 6px; }
 

@@ -164,3 +164,102 @@ def test_one_ranking_behind_cook_suggest_and_pick(c, dl):
     old = c.get("/admin/api/suggest?mode=favorites&n=5").json
     assert old["mode"] == "favorites" and old["label"] == CK.SUGGEST_MODES["favorites"]
     assert {"id", "name", "book_id", "book_title", "want_to_try", "cuisine", "status"} <= set(old["recipes"][0])
+
+
+# ---------------------------------------------------------------- the seasonal boost
+SPRING = date(2026, 4, 15)
+
+
+def season_only(monkeypatch, *names, month=None):
+    """Make `names` the only ingredients in season, in every month (or just `month`)."""
+    monkeypatch.setattr(CK, "SEASONS", {m: tuple(names) if month in (None, m) else () for m in range(1, 13)})
+
+
+def test_the_seasons_table_is_sane():
+    assert sorted(CK.SEASONS) == list(range(1, 13))
+    for month, names in CK.SEASONS.items():
+        assert names and len(set(names)) == len(names) and all(n == n.lower().strip() for n in names), month
+    assert "asparagus" in CK.SEASONS[4] and "tomatoes" in CK.SEASONS[8] and "tomatoes" not in CK.SEASONS[1]
+
+
+def test_in_season_recipes_come_first_more_often_and_nothing_disappears(c, monkeypatch):
+    season_only(monkeypatch, "lamb")
+    lamb = {n for n in names(cook(c, "mode=any&limit=50&with=lamb"))}
+    assert len(lamb) >= 2
+    with A.app.test_request_context():
+        total = CK.cook_rank("any", today=SPRING, seed="x", n=500)["pool"]
+        top = [0, 0]                                       # (seasonal in the first 5, out of season in the first 5)
+        for k in range(60):
+            res = CK.cook_rank("any", today=SPRING, seed=f"s{k}", n=5)
+            top[0] += sum(1 for r in res["recipes"] if r["name"] in lamb)
+        monkeypatch.setattr(CK, "SEASON_BOOST", 1)         # same draws, no boost
+        for k in range(60):
+            res = CK.cook_rank("any", today=SPRING, seed=f"s{k}", n=5)
+            top[1] += sum(1 for r in res["recipes"] if r["name"] in lamb)
+        every = CK.cook_rank("any", today=SPRING, seed="x", n=500)["recipes"]
+    assert top[0] > top[1]                                  # boosted: lamb dishes land among the first five more often
+    assert len(every) == total and any(r["name"] not in lamb for r in every)   # nothing was filtered out
+
+
+def test_in_season_lists_what_matched_on_cook_suggest_and_pick(c, monkeypatch):
+    season_only(monkeypatch, "lamb", "figs")
+    mentions = lambda k: "lamb" in k.lower() or "fig" in k.lower()
+    by, seen, offset = {}, 0, 0
+    while offset is not None:                           # walk every page of the Cook route: no sampling
+        page = cook(c, f"mode=any&limit=50&seed=1&offset={offset}")
+        by.update({x["name"]: x["in_season"] for x in page["recipes"]})
+        seen += len(page["recipes"])
+        offset = page["next_offset"]
+    assert seen == page["pool"] == len(by)
+    assert by["Lamb Curry with Raita"] == ["lamb"]
+    assert by["Chicken Braised with Figs, Honey, & Vinegar"] == ["figs"]
+    assert all(v == [] for k, v in by.items() if not mentions(k))
+    # suggest and pick shape the same rows: every recipe of the pool, so nothing depends on the draw
+    with A.app.test_request_context():
+        sug = CK.suggest("untried", n=500, seed="1")["recipes"]
+        pk = CK.pick("new", n=500, seed="1")["recipes"]
+    for rows in (sug, pk):
+        got = {x["name"]: x["in_season"] for x in rows}
+        assert got["Lamb Curry with Raita"] == ["lamb"]
+        assert all(v == [] for k, v in got.items() if not mentions(k))
+    # the routes carry the field too (a filter that guarantees a match for pick, a seed for both)
+    assert all("in_season" in x for x in c.get("/admin/api/suggest?mode=untried&n=20").json["recipes"])
+    routed = c.get("/admin/api/pick?n=50&mode=new&with=lamb&seed=1").json["recipes"]
+    assert routed and all(x["in_season"] == ["lamb"] for x in routed)
+
+
+def test_a_recipe_matching_several_in_season_ingredients_lists_them_all_with_one_boost(c, monkeypatch):
+    season_only(monkeypatch, "lamb", "feta", "mint")
+    with A.app.test_request_context():
+        rows = {r["name"]: r for r in CK.cook_rank("any", today=SPRING, n=500)["recipes"]}
+    assert set(rows["Lamb and Feta Meatballs"]["in_season"]) == {"lamb", "feta"}
+    assert rows["Lamb and Feta Meatballs"]["in_season"] == ["lamb", "feta"]      # in the table's order
+
+
+def test_season_follows_the_month_of_today(c, monkeypatch):
+    season_only(monkeypatch, "lamb", month=4)
+    with A.app.test_request_context():
+        april = {r["name"] for r in CK.cook_rank("any", today=SPRING, n=500)["recipes"] if r["in_season"]}
+        may = {r["name"] for r in CK.cook_rank("any", today=date(2026, 5, 1), n=500)["recipes"] if r["in_season"]}
+    assert "Lamb Curry with Raita" in april and may == set()
+
+
+def test_the_season_is_matched_in_one_query(c, monkeypatch):
+    season_only(monkeypatch, "lamb", "figs", "tomatoes", "leeks", "fennel")
+    seen = []
+    with A.app.test_request_context():
+        con = A.db()
+        con.set_trace_callback(seen.append)
+        try:
+            CK.cook_rank("any", today=SPRING, n=500)
+        finally:
+            con.set_trace_callback(None)
+    assert sum(1 for q in seen if q.count("UNION ALL") == 4) == 1
+
+
+def test_include_still_filters_and_beats_the_boost(c, monkeypatch):
+    season_only(monkeypatch, "lamb")                     # in season, but not what was asked for
+    res = cook(c, "mode=any&with=chicken&limit=50")
+    assert res["recipes"] and all(x["in_season"] == [] for x in res["recipes"])
+    assert all("lamb" not in x["name"].lower() for x in res["recipes"])
+    assert res["pool"] == cook(c, "mode=any&with=chicken&limit=50&seed=1")["pool"]

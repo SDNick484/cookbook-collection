@@ -324,6 +324,38 @@ def test_cooking_insights_are_editor_only(c, monkeypatch):
         assert word not in seen, word
 
 
+def test_remembered_is_editor_only(c):
+    """A remembered cooking ("made before") is editor-only history: every public answer is byte-identical with and
+    without one, while the editor's count moves."""
+    import remembered
+    row = q("SELECT b.id, b.uid, b.title, r.id, r.name FROM books b JOIN recipes r ON r.book_id=b.id "
+            f"WHERE {A.COOKBOOKS} AND b.visibility='public' ORDER BY b.id, r.id LIMIT 1")[0]
+    bid, buid, title, rid_, name = row
+
+    def public():
+        out = [c.get(path).data for path in (f"/api/books/{bid}", f"/api/books/by-uid/{buid}", "/api/books",
+                                              "/api/books?q=" + title.split()[0])]
+        return out + [json.dumps(mcp(c, tool, args)) for tool, args in (
+            ("get_book", {"book_id": bid}), ("search_books", {"query": title.split()[0]}),
+            ("search_recipes", {"query": name.split()[0]}))]
+
+    def editor_count():
+        return next(r for r in c.get(f"/admin/api/books/{bid}").json["recipes"] if r["id"] == rid_).get("cooked_count")
+
+    before, mine = public(), editor_count()
+    con = A.connect()
+    try:
+        con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating) VALUES (?,?,?,?)",
+                    (rid_, "2_5_years", remembered.approx_day("2_5_years"), 9))
+        con.commit()
+        assert editor_count() == (mine or 0) + 1
+        assert public() == before
+    finally:
+        con.execute("DELETE FROM remembered WHERE recipe_id=?", (rid_,))
+        con.commit()
+        con.close()
+
+
 # ------------------------------------------------------------------ export / import of the house book
 def test_restore_maps_the_house_book_onto_this_catalogs_own(c, monkeypatch, tmp_path):
     """A merge import into a catalog that already has a house book (with another uid) updates that one instead of

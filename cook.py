@@ -12,6 +12,7 @@ from flask import abort, jsonify, request
 import app as core
 from app import app, db, editor_required, fold, make_err, clean
 import dinnerlog
+import remembered
 
 
 # ======================================================== shelf tracking
@@ -60,17 +61,21 @@ COOK_MAX_LIMIT = 50
 PICK_MODES = ("any", "fav", "new", "neglected")
 PICK_FAV_MIN = 8      # the line Dinner Log draws for a favorite (its ratings are 1–10)
 PICK_MAX_TERMS = 5    # ingredients per list
-# Each recipe's cooking history: Dinner Log dinners matched to it, plus what an editor typed on the recipe.
-PICK_HIST = ("LEFT JOIN (SELECT recipe_id, max(rating) AS best, max(day) AS last, count(*) AS times, "
-             "round(avg(rating), 1) AS avg FROM cooked WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h "
-             "ON h.recipe_id=r.id")
+# Each recipe's cooking history: Dinner Log dinners matched to it and cookings an editor remembered (the `cookings`
+# view), plus what an editor typed on the recipe. A remembered day is approximate: PICK_LAST (any cooking) orders and
+# rests recipes, PICK_LAST_DATED (Dinner Log or the typed date) is the one sent as a real date.
+PICK_HIST = ("LEFT JOIN (SELECT recipe_id, max(rating) AS best, max(day) AS last, "
+             "max(CASE WHEN src='dl' THEN day END) AS last_dl, count(*) AS times, round(avg(rating), 1) AS avg "
+             f"FROM {remembered.COOKINGS} WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h ON h.recipe_id=r.id")
 PICK_BEST = "max(coalesce(h.best, 0), coalesce(r.rating, 0))"
 PICK_LAST = "nullif(max(coalesce(h.last, ''), coalesce(r.last_made, '')), '')"
+PICK_LAST_DATED = "nullif(max(coalesce(h.last_dl, ''), coalesce(r.last_made, '')), '')"
 NEVER_MADE = "h.recipe_id IS NULL AND r.last_made IS NULL"
 # "A book we haven't cooked from in a year" (cookbooks only: not websites or the house book; each ? is the date a year
-# ago). The neglected Cook mode and Stats' Shelf check both use it, so they always name the same books.
+# ago). The neglected Cook mode and Stats' Shelf check both use it, so they always name the same books. A remembered
+# cooking counts by its approximate day; one with no day ("don't know") never makes a book recent.
 QUIET_BOOK = ("b.kind IS NULL "
-              "AND b.id NOT IN (SELECT book_id FROM cooked WHERE book_id IS NOT NULL AND day >= ?) "
+              f"AND b.id NOT IN (SELECT book_id FROM {remembered.COOKINGS} WHERE book_id IS NOT NULL AND day >= ?) "
               "AND b.id NOT IN (SELECT book_id FROM recipes WHERE last_made >= ?)")
 
 
@@ -144,7 +149,9 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
           stale: made before, but not within rest_days  rested: not made within rest_days (never made counts)
           fav: rated >= PICK_FAV_MIN (Dinner Log or the recipe's own), not made within rest_days
           neglected: from a cookbook we haven't cooked from in a year (never counts)
-    "Made" is a Dinner Log dinner matched to the recipe, or the date an editor typed on it.
+    "Made" is a Dinner Log dinner matched to the recipe, a cooking an editor remembered, or the date an editor typed
+    on it. Each row has `last_cooked` (any of those; what rest_days and the modes use), `last_dated` (Dinner Log or
+    the typed date only) and `last_label`, the range to show when the latest is a remembered cooking.
     include  every one must be used: tagged with it or in the title, exactly like the ingredient chips.
     exclude  drop recipes that use any of them. Tags cover only some recipes and few ingredients, so this is best
              effort; `title_only` lists the ones with no tag at all.
@@ -201,8 +208,11 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
     rows = [dict(r) for r in con.execute(
         "SELECT r.id, r.uid, r.name, r.heading, r.page, r.url, r.want_to_try, r.rating, r.notes, r.last_made, "
         "b.id AS book_id, b.uid AS book_uid, b.title AS book_title, b.kind, b.cuisine, b.status, "
-        f"{PICK_BEST} AS best, {PICK_LAST} AS last_cooked, coalesce(h.times, 0) AS times_cooked, "
-        "h.avg AS cooked_avg, h.last AS dl_last" + base, args)]
+        f"{PICK_BEST} AS best, {PICK_LAST} AS last_cooked, {PICK_LAST_DATED} AS last_dated, "
+        "coalesce(h.times, 0) AS times_cooked, h.avg AS cooked_avg, h.last AS hist_last, h.last_dl AS hist_last_dl"
+        + base, args)]
+    for r in rows:
+        r["last_label"] = remembered.last_label(r["last_cooked"], r["last_dated"])
 
     seasonal = in_season_for(con, today.month, [r["id"] for r in rows])
     rng = random.Random(seed)
@@ -248,7 +258,8 @@ def suggest(mode="want", cuisine=None, tag=None, n=5, seed=None):
     for r in res["recipes"]:
         d = {k: r[k] for k in keys}
         if r["times_cooked"]:
-            d.update(cooked_count=r["times_cooked"], cooked_avg=r["cooked_avg"], cooked_last=r["dl_last"])
+            d.update(cooked_count=r["times_cooked"], cooked_avg=r["cooked_avg"], cooked_last=r["hist_last"],
+                     cooked_last_label=remembered.last_label(r["hist_last"], r["hist_last_dl"]))
         recipes.append(d)
     return {"mode": mode, "label": SUGGEST_MODES[mode], "pool": res["pool"], "recipes": recipes}
 
@@ -301,7 +312,8 @@ def cook_route():
                 "url": r["url"], "book_id": r["book_id"], "book_uid": r["book_uid"], "book_title": r["book_title"],
                 "book_status": r["status"],
                 "online": r["kind"] == "online", "house": r["kind"] == "house", "starred": bool(r["want_to_try"]),
-                "times_made": r["times_cooked"], "last_made": r["last_cooked"], "best_rating": r["best"] or None,
+                "times_made": r["times_cooked"], "last_made": r["last_cooked"], "last_made_label": r["last_label"],
+                "best_rating": r["best"] or None,
                 "match": r["match"], "in_season": r["in_season"], "photo": thumbs.get(r["id"])} for r in res["recipes"]]
     return jsonify(mode=res["mode"], label=COOK_MODES[res["mode"]], include=include, title_only=res["title_only"],
                    pool=res["pool"], limit=limit, offset=res["offset"], next_offset=res["next_offset"],
@@ -316,7 +328,9 @@ def pick(mode="any", include=(), exclude=(), n=10, rest_days=21, seed=None, toda
           new: never cooked
           neglected: from a cookbook we haven't cooked from in a year (so rest_days never applies)
           any: not cooked in rest_days (never cooked counts)
-    include / exclude and the weights are cook_rank's; starred recipes outside fav mode count x3 here."""
+    include / exclude and the weights are cook_rank's; starred recipes outside fav mode count x3 here.
+    Remembered cookings count (made, times_cooked, best_rating), but `last_cooked` is the last dated cooking (a
+    Dinner Log dinner or the date typed on the recipe): Dinner Log never gets an approximate day."""
     if mode not in PICK_MODES:
         raise ValueError("mode must be one of " + ", ".join(PICK_MODES))
     res = cook_rank({"any": "rested", "fav": "fav", "new": "new", "neglected": "neglected"}[mode], include, exclude, rest_days=rest_days,
@@ -325,7 +339,7 @@ def pick(mode="any", include=(), exclude=(), n=10, rest_days=21, seed=None, toda
             "book_id": r["book_id"], "book_uid": r["book_uid"], "book_title": r["book_title"],
             "online": r["kind"] == "online",
             "starred": bool(r["want_to_try"]), "best_rating": r["best"] or None,
-            "last_cooked": r["last_cooked"], "times_cooked": r["times_cooked"], "match": r["match"],
+            "last_cooked": r["last_dated"], "times_cooked": r["times_cooked"], "match": r["match"],
             "in_season": r["in_season"]}
            for r in res["recipes"]]
     # Dinner Log names of every dinner matched to a recipe here, so Dinner Log can leave those dishes to this
@@ -394,17 +408,31 @@ def collection_stats(con):
     }
 
 
-# A cookbook nobody has cooked from: no dinner matched to it, and no recipe in it with a date or rating typed on it.
-NEVER_COOKED_BOOK = ("b.id NOT IN (SELECT book_id FROM cooked WHERE book_id IS NOT NULL) "
+# A cookbook nobody has cooked from: no dinner matched to it, no recipe in it remembered as made, and no recipe in it
+# with a date or rating typed on it.
+NEVER_COOKED_BOOK = (f"b.id NOT IN (SELECT book_id FROM {remembered.COOKINGS} WHERE book_id IS NOT NULL) "
                      "AND b.id NOT IN (SELECT book_id FROM recipes WHERE last_made IS NOT NULL OR rating IS NOT NULL)")
 SHELF_TOP = 10  # rows in Shelf check's "most cooked, no rating"
 
 
+def labelled(rows):
+    """Rows with `last` and `last_dated`: `last_label` set (the range when the latest is remembered), the helper
+    column dropped."""
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["last_label"] = remembered.last_label(d["last"], d.pop("last_dated"))
+        out.append(d)
+    return out
+
+
 def books_by_dinners(con, extra="", limit=SHELF_TOP):
-    """Cookbooks by how many dinners came from them, most first (the Stats bars and Shelf check share this)."""
-    return [dict(r) for r in con.execute(
-        "SELECT b.id, b.title, count(*) AS n, max(c.day) AS last FROM cooked c JOIN books b ON b.id=c.book_id "
-        f"WHERE b.kind IS NULL{extra} GROUP BY b.id ORDER BY n DESC, last DESC LIMIT ?", (limit,))]
+    """Cookbooks by how many times we cooked from them (Dinner Log dinners and remembered cookings), most first
+    (the Stats bars and Shelf check share this)."""
+    return labelled(con.execute(
+        "SELECT b.id, b.title, count(*) AS n, max(c.day) AS last, max(CASE WHEN c.src='dl' THEN c.day END) AS last_dated "
+        f"FROM {remembered.COOKINGS} c JOIN books b ON b.id=c.book_id "
+        f"WHERE b.kind IS NULL{extra} GROUP BY b.id ORDER BY n DESC, last DESC LIMIT ?", (limit,)))
 
 
 def index_coverage(con):
@@ -421,11 +449,13 @@ def shelf_check(con, today=None):
     from, minus the never-cooked ones, which Stats lists as `never_cooked`), longest ago first, with the date;
     `unrated_most_cooked` the books we cook from most that have no star rating; `index` how many have an index."""
     year_ago = ((today or date.today()) - timedelta(days=365)).isoformat()
-    lapsed = [dict(r) for r in con.execute(
-        "SELECT b.id, b.title, nullif(max(coalesce((SELECT max(day) FROM cooked WHERE book_id=b.id), ''), "
-        "coalesce((SELECT max(last_made) FROM recipes WHERE book_id=b.id), '')), '') AS last "
+    typed = "coalesce((SELECT max(last_made) FROM recipes WHERE book_id=b.id), '')"
+    lapsed = labelled(con.execute(
+        f"SELECT b.id, b.title, nullif(max(coalesce((SELECT max(day) FROM {remembered.COOKINGS} WHERE book_id=b.id), ''), "
+        f"{typed}), '') AS last, nullif(max(coalesce((SELECT max(day) FROM cooked WHERE book_id=b.id), ''), "
+        f"{typed}), '') AS last_dated "
         f"FROM books b WHERE {OWNED} AND {QUIET_BOOK} AND NOT ({NEVER_COOKED_BOOK}) "
-        "ORDER BY last IS NULL, last, b.title", (year_ago, year_ago))]
+        "ORDER BY last IS NULL, last, b.title", (year_ago, year_ago)))
     return {"lapsed": lapsed,
             "unrated_most_cooked": books_by_dinners(con, " AND b.rating IS NULL"),
             "index": index_coverage(con)}
@@ -461,13 +491,13 @@ def stats():
             "SELECT count(DISTINCT c.book_id) FROM cooked c JOIN books b ON b.id=c.book_id WHERE b.kind IS NULL"),
         "top_books": books_by_dinners(con),
         "top_recipes": [dict(r) for r in con.execute(
-            "SELECT r.id, r.name, r.heading, b.id AS book_id, b.title AS book_title, count(c.meal_id) AS n, "
+            "SELECT r.id, r.name, r.heading, b.id AS book_id, b.title AS book_title, count(c.recipe_id) AS n, "
             "round(coalesce(avg(c.rating), r.rating),1) AS avg FROM recipes r JOIN books b ON b.id=r.book_id "
-            "LEFT JOIN cooked c ON c.recipe_id=r.id WHERE c.rating IS NOT NULL OR r.rating IS NOT NULL "
+            f"LEFT JOIN {remembered.COOKINGS} c ON c.recipe_id=r.id WHERE c.rating IS NOT NULL OR r.rating IS NOT NULL "
             "GROUP BY r.id HAVING avg >= 7 ORDER BY avg DESC, n DESC LIMIT 10")],
         "cuisines": [dict(r) for r in con.execute(
-            "SELECT coalesce(b.cuisine,'(none)') AS name, count(DISTINCT b.id) AS books, count(c.meal_id) AS cooked "
-            f"FROM books b LEFT JOIN cooked c ON c.book_id=b.id WHERE {OWNED} "
+            "SELECT coalesce(b.cuisine,'(none)') AS name, count(DISTINCT b.id) AS books, count(c.book_id) AS cooked "
+            f"FROM books b LEFT JOIN {remembered.COOKINGS} c ON c.book_id=b.id WHERE {OWNED} "
             "GROUP BY 1 ORDER BY books DESC")],
         "never_cooked": [dict(r) for r in con.execute(
             f"SELECT b.id, b.title FROM books b WHERE {OWNED} AND {NEVER_COOKED_BOOK} ORDER BY b.title")],
@@ -488,17 +518,19 @@ def stats_route():
 # Two editor lists of dishes we trust. Favorites are the recipes an editor marked with ♥ (recipes.favorite), and only
 # those: a good rating never makes a favorite, since some dishes rate well and are still too much work for a weeknight.
 # Highly rated is every recipe whose rating is at least HIGH_RATING, favorite or not. Its rating is the average of the
-# Dinner Log ratings matched to it, else the rating typed on the recipe (as Stats' best-rated panel works it out): an
-# average, so a dish that scored 9 once and 6 twice is not called reliable. Both are editor-only.
+# Dinner Log and remembered ratings of it (both 1–10), else the rating typed on the recipe (as Stats' best-rated panel
+# works it out): an average, so a dish that scored 9 once and 6 twice is not called reliable. `last_made` is the latest
+# of any cooking and the typed date, with `last_made_label` when that is a remembered one. Both are editor-only.
 HIGH_RATING = PICK_FAV_MIN   # the same line Dinner Log's picker draws for a favorite
 LIST_MAX = 1000
 LIST_SQL = (
     "SELECT r.id, r.uid, r.name, r.heading, r.page, r.url, r.favorite, r.want_to_try, r.book_id, "
-    "b.title AS book_title, b.kind, h.n AS times_made, coalesce(h.last, r.last_made) AS last_made, "
+    f"b.title AS book_title, b.kind, h.n AS times_made, {PICK_LAST} AS last_made, {PICK_LAST_DATED} AS last_dated, "
     "round(coalesce(h.avg, r.rating), 1) AS rating "
     "FROM recipes r JOIN books b ON b.id=r.book_id "
-    "LEFT JOIN (SELECT recipe_id, count(*) AS n, max(day) AS last, avg(rating) AS avg FROM cooked "
-    "WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h ON h.recipe_id=r.id "
+    "LEFT JOIN (SELECT recipe_id, count(*) AS n, max(day) AS last, max(CASE WHEN src='dl' THEN day END) AS last_dl, "
+    f"avg(rating) AS avg FROM {remembered.COOKINGS} WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h "
+    "ON h.recipe_id=r.id "
     f"WHERE {core.IN_COLLECTION} AND ")
 
 
@@ -511,8 +543,13 @@ def best_list(con, which):
     rows = rows.fetchall()
     import house
     full = house.detail_ids(con, [r["id"] for r in rows], private=True)   # editor-only lists: every recipe's details
-    return [{**dict(r), "favorite": bool(r["favorite"]), "want_to_try": bool(r["want_to_try"]),
-             "times_made": r["times_made"] or 0, "has_detail": r["id"] in full} for r in rows]
+    out = []
+    for r in rows:
+        d = {**dict(r), "favorite": bool(r["favorite"]), "want_to_try": bool(r["want_to_try"]),
+             "times_made": r["times_made"] or 0, "has_detail": r["id"] in full}
+        d["last_made_label"] = remembered.last_label(d["last_made"], d.pop("last_dated"))
+        out.append(d)
+    return out
 
 
 @app.get("/admin/api/favorites")

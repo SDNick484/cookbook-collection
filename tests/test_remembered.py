@@ -12,8 +12,11 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 os.environ.setdefault("CF_TEAM_DOMAIN", "team.example.com")
 os.environ.setdefault("CF_AUD", "aud123")
 import app as A  # noqa: E402
+import cook as CK  # noqa: E402
 import dinnerlog as DL  # noqa: E402
 import remembered as RM  # noqa: E402
+from dl_history import History  # noqa: E402
+from test_insights import add_book, ago  # noqa: E402
 
 TODAY = date(2026, 12, 15)
 
@@ -70,6 +73,20 @@ def test_rating_from_stars():
             RM.rating_from_stars(bad)
 
 
+@pytest.fixture(autouse=True)
+def _forget():
+    """Each test starts with no remembered cookings and no Dinner Log history (the module shares one database)."""
+    yield
+    c = A.connect()
+    try:
+        c.execute("DELETE FROM remembered")
+        DL.store_snapshot(c, [], '"reset"')
+        DL.rebuild_cooked(c, force=True)
+        c.commit()
+    finally:
+        c.close()
+
+
 @pytest.fixture()
 def con():
     A.init_db()
@@ -90,9 +107,10 @@ def test_pull_keeps_remembered(con):
     con.commit()
     DL.store_snapshot(con, [], '"t"')
     DL.rebuild_cooked(con, force=True)
-    rows = con.execute("SELECT recipe_id, book_id, day, rating, src FROM cookings WHERE src='memory'").fetchall()
+    rows = con.execute("SELECT recipe_id, book_id, day, rating, src FROM cookings WHERE src='memory' AND recipe_id=?",
+                       (rid,)).fetchall()
     assert [tuple(r) for r in rows] == [(rid, bid, RM.approx_day("2_5_years", TODAY), 8, "memory")]
-    assert con.execute("SELECT COUNT(*) FROM remembered").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM remembered WHERE recipe_id=?", (rid,)).fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM cookings WHERE src='dl'").fetchone()[0] == \
         con.execute("SELECT COUNT(*) FROM cooked").fetchone()[0]
 
@@ -106,3 +124,146 @@ def test_recipe_delete_cascades(con):
     con.execute("DELETE FROM recipes WHERE id=?", (rid,))
     con.commit()
     assert con.execute("SELECT COUNT(*) FROM remembered WHERE recipe_id=?", (rid,)).fetchone()[0] == 0
+
+
+# --------------------------------------------------------------------------- the readers count them
+@pytest.fixture()
+def c():
+    return A.app.test_client()
+
+
+@pytest.fixture()
+def dl(monkeypatch):
+    h = History(monkeypatch)
+
+    def add(days_ago, book_title, page, rating=None):
+        h.add(ago(days_ago), "Dinner", "cookbook", book_title, str(page), rating)
+    return add
+
+
+def shelf(title, pages=(1,), **cols):
+    """A cookbook with one recipe per page, committed: (book id, {page: recipe id})."""
+    con = A.connect()
+    try:
+        out = add_book(con, title, pages, **cols)
+        con.commit()
+        return out
+    finally:
+        con.close()
+
+
+def remember(rid, bucket, rating=None):
+    con = A.connect()
+    try:
+        con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating) VALUES (?,?,?,?)",
+                    (rid, bucket, RM.approx_day(bucket), rating))
+        con.commit()
+    finally:
+        con.close()
+
+
+def editor_book(c, bid):
+    r = c.get(f"/admin/api/books/{bid}")
+    assert r.status_code == 200
+    return r.json
+
+
+def recipe_in(book, rid):
+    return next(r for r in book["recipes"] if r["id"] == rid)
+
+
+def cook_ids(c, query):
+    r = c.get("/admin/api/cook?limit=50&" + query)
+    assert r.status_code == 200, r.json
+    return {x["id"]: x for x in r.json["recipes"]}
+
+
+def test_remembered_counts_as_made(c):
+    bid, ids = shelf("Rmquokka Counts", (1, 2))
+    remember(ids[1], "2_5_years")
+    b = editor_book(c, bid)
+    r = recipe_in(b, ids[1])
+    assert r["made"] is True and r["cooked_count"] == 1 and r["cooked_last_label"] == "2–5 yrs ago"
+    assert recipe_in(b, ids[2])["made"] is False
+    assert b["made_count"] == 1
+    new = cook_ids(c, "mode=new&with=rmquokka")
+    assert ids[1] not in new and ids[2] in new
+
+
+def test_unknown_only(c):
+    """Review Focus 2: "don't know" is made, counted, never a last date, and never recent."""
+    bid, ids = shelf("Rmwombat Unknown", (1,))
+    remember(ids[1], "unknown")
+    r = recipe_in(editor_book(c, bid), ids[1])
+    assert r["made"] is True and r["cooked_count"] == 1
+    assert r.get("cooked_last") is None and r.get("cooked_last_label") is None
+    assert ids[1] not in cook_ids(c, "mode=new&with=rmwombat")
+    assert ids[1] in cook_ids(c, "mode=neglected&with=rmwombat")      # the book is still quiet
+
+
+def test_dated_beats_older_memory(c, dl):
+    """Review Focus 3: the newest cooking decides; a remembered one shows as a range, a dated one as its day."""
+    bid, ids = shelf("Rmnumbat Dated", (1, 2))
+    dl(10, "Rmnumbat Dated", 1)
+    dl(400, "Rmnumbat Dated", 2)
+    remember(ids[1], "5_10_years")
+    remember(ids[2], "past_year")
+    b = editor_book(c, bid)
+    one, two = recipe_in(b, ids[1]), recipe_in(b, ids[2])
+    assert one["cooked_count"] == 2 and one["cooked_last"] == ago(10) and one.get("cooked_last_label") is None
+    assert two["cooked_count"] == 2 and two["cooked_last_label"] == "in the past year"
+    assert b["cooked_count"] == 4 and b["cooked_last"] == ago(10) and b.get("cooked_last_label") is None
+    cooked = cook_ids(c, "mode=any&with=rmnumbat")
+    assert cooked[ids[1]]["last_made"] == ago(10) and cooked[ids[1]]["last_made_label"] is None
+    assert cooked[ids[2]]["last_made_label"] == "in the past year"
+
+
+def test_rating_averages(c, dl):
+    bid, ids = shelf("Rmbilby Rated", (1, 2))
+    dl(10, "Rmbilby Rated", 1, rating=9)
+    remember(ids[1], "2_5_years", 7)
+    remember(ids[2], "past_year", 9)
+    assert recipe_in(editor_book(c, bid), ids[1])["cooked_avg"] == 8.0
+    rated = {r["id"]: r for r in c.get("/admin/api/highly-rated").json["recipes"]}
+    assert rated[ids[1]]["rating"] == 8.0 and rated[ids[1]]["times_made"] == 2
+    assert rated[ids[1]]["last_made"] == ago(10) and rated[ids[1]]["last_made_label"] is None
+    assert rated[ids[2]]["last_made_label"] == "in the past year"
+    assert "last_dated" not in rated[ids[2]]
+
+
+def test_pick_sends_only_dated_last(c):
+    _bid, ids = shelf("Rmquoll Pick", (1,))
+    remember(ids[1], "past_year", 8)
+    r = c.get("/admin/api/pick?mode=fav&with=rmquoll&n=50&seed=7")
+    assert r.status_code == 200, r.json
+    got = {x["id"]: x for x in r.json["recipes"]}
+    assert got[ids[1]]["times_cooked"] == 1 and got[ids[1]]["best_rating"] == 8
+    assert got[ids[1]]["last_cooked"] is None
+
+
+def test_suggest_labels_a_remembered_last(c):
+    _bid, ids = shelf("Rmdunnart Suggest", (1,))
+    remember(ids[1], "1_2_years", 9)
+    with A.app.test_request_context():
+        got = [x for x in CK.suggest("favorites", n=500)["recipes"] if x["id"] == ids[1]]
+    assert got and got[0]["cooked_count"] == 1 and got[0]["cooked_last_label"] == "1–2 yrs ago"
+
+
+def test_stats_dinner_counts_exclude_memory(c, dl):
+    bid, ids = shelf("Rmpotoroo Stats", (1, 2))
+    lapsed_bid, lapsed_ids = shelf("Rmbettong Lapsed", (1,))
+    dl(20, "Rmpotoroo Stats", 1)
+    keys = ("dinners_from_books", "dinners_last_year", "books_cooked_from", "months")
+    before = c.get("/admin/api/stats").json
+    for _ in range(6):
+        remember(ids[2], "past_year", 8)
+    remember(lapsed_ids[1], "1_2_years")
+    after = c.get("/admin/api/stats").json
+    assert {k: after[k] for k in keys} == {k: before[k] for k in keys}
+    top = {x["id"]: x for x in after["top_books"]}
+    assert top[bid]["n"] == 7 and top[bid]["last"] == ago(20) and top[bid]["last_label"] is None
+    assert top[lapsed_bid]["n"] == 1 and top[lapsed_bid]["last_label"] == "1–2 yrs ago"
+    assert "last_dated" not in top[bid]
+    lapsed = {x["id"]: x for x in after["shelf_check"]["lapsed"]}
+    assert lapsed[lapsed_bid]["last_label"] == "1–2 yrs ago" and "last_dated" not in lapsed[lapsed_bid]
+    assert bid not in lapsed                                            # cooked 20 days ago

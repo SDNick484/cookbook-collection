@@ -1105,7 +1105,7 @@ def get_book(book_id, private):
     # Public pages sync too, so their counts stay current; a pull is leased, at most one a minute (with
     # backoff after a failure), and nothing from the request reaches Dinner Log.
     dinnerlog.ensure_synced()
-    cr = dinnerlog.cooked_by_recipe(book_id)
+    cr = dinnerlog.cooked_by_recipe(book_id, private)  # editors: remembered cookings too
     for r in book["recipes"]:
         stats = cr.get(r["id"], {})
         r.update(stats if private else {k: stats[k] for k in PUBLIC_RECIPE_COOKED if k in stats})

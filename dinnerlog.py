@@ -11,6 +11,7 @@ from flask import g, jsonify, request
 
 import app as core
 from app import app, db, editor_required, fold, make_err, page_sort, clean
+import remembered
 
 
 def clean_url(raw):
@@ -492,24 +493,45 @@ def ensure_synced():
         start_background(background_pull)
 
 
-def cooked_by_recipe(book_id):
-    return {r["recipe_id"]: dict(r) for r in db().execute(
-        "SELECT recipe_id, count(*) AS cooked_count, round(avg(rating),1) AS cooked_avg, max(day) AS cooked_last "
-        "FROM cooked WHERE book_id=? AND recipe_id IS NOT NULL GROUP BY recipe_id", (book_id,))}
+# Cooking history per recipe or book. Editors read `cookings` (Dinner Log dinners and remembered cookings); a
+# remembered cooking's day is approximate, so when it is the latest, `cooked_last_label` gives its range to show
+# instead. The public site reads Dinner Log's `cooked` only (PUBLIC_RECIPE_COOKED).
+LAST_DL = "max(CASE WHEN src='dl' THEN day END)"
+
+
+def _label(row):
+    """A row with cooked_last and last_dl as sent: cooked_last_label set, the helper column dropped."""
+    out = dict(row)
+    out["cooked_last_label"] = remembered.last_label(out["cooked_last"], out.pop("last_dl"))
+    return out
+
+
+def cooked_by_recipe(book_id, private):
+    if not private:
+        return {r["recipe_id"]: dict(r) for r in db().execute(
+            "SELECT recipe_id, count(*) AS cooked_count, round(avg(rating),1) AS cooked_avg, max(day) AS cooked_last "
+            "FROM cooked WHERE book_id=? AND recipe_id IS NOT NULL GROUP BY recipe_id", (book_id,))}
+    return {r["recipe_id"]: _label(r) for r in db().execute(
+        "SELECT recipe_id, count(*) AS cooked_count, round(avg(rating),1) AS cooked_avg, max(day) AS cooked_last, "
+        f"{LAST_DL} AS last_dl FROM {remembered.COOKINGS} WHERE book_id=? AND recipe_id IS NOT NULL "
+        "GROUP BY recipe_id", (book_id,))}
 
 
 def cooked_by_book(ids):
+    """Editors only."""
     if not ids:
         return {}
     qs = ",".join("?" * len(ids))
-    return {r["book_id"]: dict(r) for r in db().execute(
-        f"SELECT book_id, count(*) AS cooked_count, max(day) AS cooked_last FROM cooked "
-        f"WHERE book_id IN ({qs}) GROUP BY book_id", list(ids))}
+    return {r["book_id"]: _label(r) for r in db().execute(
+        f"SELECT book_id, count(*) AS cooked_count, max(day) AS cooked_last, {LAST_DL} AS last_dl "
+        f"FROM {remembered.COOKINGS} WHERE book_id IN ({qs}) GROUP BY book_id", list(ids))}
 
 
-# A recipe is "made" when a Dinner Log dinner is matched to it or an editor typed a date on it: the complement of
-# cook.NEVER_MADE, which the Cook page's "Never made" mode uses (tests/test_insights.py checks they agree).
-MADE_RECIPE = "(r.last_made IS NOT NULL OR EXISTS (SELECT 1 FROM cooked c WHERE c.recipe_id=r.id))"
+# A recipe is "made" when a Dinner Log dinner is matched to it, an editor remembered making it, or an editor typed a
+# date on it: the complement of cook.NEVER_MADE, which the Cook page's "Never made" mode uses (tests/test_insights.py
+# checks they agree).
+MADE_RECIPE = ("(r.last_made IS NOT NULL OR EXISTS "
+               f"(SELECT 1 FROM {remembered.COOKINGS} c WHERE c.recipe_id=r.id))")
 
 
 def made_by_book(ids):
@@ -524,11 +546,14 @@ def made_by_book(ids):
 
 
 def cooked_stats_for(ids):
+    """Editors only."""
     if not ids:
         return {}
     qs = ",".join("?" * len(ids))
-    return {r["recipe_id"]: {"cooked_count": r["n"], "cooked_avg": r["avg"], "cooked_last": r["last"]}
-            for r in db().execute(f"SELECT recipe_id, count(*) n, round(avg(rating),1) avg, max(day) last FROM cooked "
+    return {r["recipe_id"]: {"cooked_count": r["n"], "cooked_avg": r["avg"], "cooked_last": r["last"],
+                             "cooked_last_label": remembered.last_label(r["last"], r["last_dl"])}
+            for r in db().execute(f"SELECT recipe_id, count(*) n, round(avg(rating),1) avg, max(day) last, "
+                                  f"{LAST_DL} last_dl FROM {remembered.COOKINGS} "
                                   f"WHERE recipe_id IN ({qs}) GROUP BY recipe_id", ids)}
 
 

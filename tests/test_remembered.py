@@ -199,6 +199,7 @@ def test_unknown_only(c):
     assert r.get("cooked_last") is None and r.get("cooked_last_label") is None
     assert ids[1] not in cook_ids(c, "mode=new&with=rmwombat")
     assert ids[1] in cook_ids(c, "mode=neglected&with=rmwombat")      # the book is still quiet
+    assert ids[1] in cook_ids(c, "mode=stale&with=rmwombat")          # made before, and not lately
 
 
 def test_dated_beats_older_memory(c, dl):
@@ -229,6 +230,20 @@ def test_rating_averages(c, dl):
     assert rated[ids[1]]["last_made"] == ago(10) and rated[ids[1]]["last_made_label"] is None
     assert rated[ids[2]]["last_made_label"] == "in the past year"
     assert "last_dated" not in rated[ids[2]]
+
+
+def test_lists_show_a_newer_typed_date(c, dl):
+    """Favorites and Highly rated show the latest of the history and the date typed on the recipe."""
+    _bid, ids = shelf("Rmkowari Typed", (1,))
+    dl(30, "Rmkowari Typed", 1, rating=9)
+    con = A.connect()
+    try:
+        con.execute("UPDATE recipes SET last_made=? WHERE id=?", (ago(5), ids[1]))
+        con.commit()
+    finally:
+        con.close()
+    rated = {r["id"]: r for r in c.get("/admin/api/highly-rated").json["recipes"]}
+    assert rated[ids[1]]["last_made"] == ago(5) and rated[ids[1]]["last_made_label"] is None
 
 
 def test_pick_sends_only_dated_last(c):

@@ -190,7 +190,7 @@ def cook_rank(mode="any", include=(), exclude=(), cuisine=None, tag=None, rest_d
     elif mode == "want":
         where += ["r.want_to_try=1", NEVER_MADE]
     elif mode == "stale":
-        where += [f"{PICK_LAST} IS NOT NULL", f"{PICK_LAST} < ?"]
+        where += [f"NOT ({NEVER_MADE})", f"coalesce({PICK_LAST}, '') < ?"]  # a "don't know" cooking is made, never recent
         args.append(rest)
     elif mode == "rested":
         where.append(f"coalesce({PICK_LAST}, '') < ?")

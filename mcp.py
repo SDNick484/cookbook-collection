@@ -11,6 +11,7 @@ import app as core
 from app import app, db, editor_required, fold, clean
 import cook
 import dinnerlog
+import remembered
 import scan
 
 
@@ -124,8 +125,19 @@ BOOK_FIELDS = ["title", "subtitle", "authors", "publisher", "year", "cuisine", "
                "status", "location", "rating", "cooked_count", "cooked_last", "want_count", "digital"]  # the last seven: private only
 
 
+def ranged(row, date_key, label_key):
+    """A copy of a row for the model: where the latest cooking is a remembered one the stored day is only an
+    approximation, so its range ('2–5 yrs ago') takes the date's place and the label key goes either way."""
+    out = dict(row)
+    label = out.pop(label_key, None)
+    if label:
+        out[date_key] = label
+    return out
+
+
 def _book_out(b, private):
     keys = ["id"] + BOOK_FIELDS[:8] + (BOOK_FIELDS[8:] if private else [])
+    b = ranged(b, "cooked_last", "cooked_last_label")
     return {k: b.get(k) for k in keys if b.get(k) not in (None, [], "")}
 
 
@@ -133,6 +145,7 @@ def _recipe_out(r, private):
     keys = ["id", "name", "heading", "page", "url", "book_id", "book_title", "match", "full"]
     if private:
         keys += ["want_to_try", "rating", "notes", "cooked_count", "cooked_avg", "cooked_last", "last_made"]
+    r = ranged(r, "cooked_last", "cooked_last_label")
     return {k: r.get(k) for k in keys if r.get(k) not in (None, "", 0) or k == "page"}
 
 
@@ -341,6 +354,9 @@ def t_stats(a, private):
     res = cook.stats()
     sc = res["shelf_check"]
     sc["lapsed_total"], sc["lapsed"] = len(sc["lapsed"]), sc["lapsed"][:SHELF_LIST_MAX]  # longest ago first
+    res["top_books"] = [ranged(b, "last", "last_label") for b in res["top_books"]]
+    sc["lapsed"] = [ranged(b, "last", "last_label") for b in sc["lapsed"]]
+    sc["unrated_most_cooked"] = [ranged(b, "last", "last_label") for b in sc["unrated_most_cooked"]]
     return res
 
 
@@ -357,6 +373,35 @@ def t_set_want(a, private):
     rec.finish()
     con.commit()
     return {"ok": True, "recipe_id": rid, "want_to_try": bool(want)}
+
+
+def t_log_made_before(a, private):
+    """Record that a recipe was made some while ago. Rating is 1-10 like Dinner Log's; the range is how long ago."""
+    con = db()
+    if a.get("recipe_id") not in (None, ""):
+        row = con.execute("SELECT id FROM recipes WHERE id=?", (int(a["recipe_id"]),)).fetchone()
+    elif a.get("recipe_uid"):
+        row = con.execute("SELECT id FROM recipes WHERE uid=?", (str(a["recipe_uid"]).strip().lower(),)).fetchone()
+    else:
+        raise ToolError("recipe_id or recipe_uid is required")
+    if not row:
+        raise ToolError("No such recipe")
+    rid = row["id"]
+    rating = a.get("rating")
+    if rating not in (None, ""):
+        if not 1 <= rating <= 10:
+            raise ToolError("rating must be 1 to 10")
+        rating = rating / 2  # the tool takes Dinner Log's 1-10, the table keeps half stars
+    try:
+        remembered.add(con, rid, a.get("when"), rating, "mcp")
+    except (ValueError, LookupError) as e:
+        con.rollback()
+        raise ToolError(str(e)) from None
+    con.commit()
+    info = con.execute("SELECT r.name, b.title FROM recipes r JOIN books b ON b.id=r.book_id WHERE r.id=?",
+                       (rid,)).fetchone()
+    made = dinnerlog.cooked_stats_for([rid]).get(rid, {}).get("cooked_count", 0)
+    return {"recipe": info["name"], "book": info["title"], "when": remembered.when_said(a["when"]), "times_made": made}
 
 
 def t_update_book(a, private):
@@ -506,6 +551,16 @@ TOOLS = [
      _S()),
     ("set_want_to_try", True, t_set_want, "Star (or unstar) a recipe as want-to-try.",
      {**_S(recipe_id={"type": "integer"}, want={"type": "boolean"}), "required": ["recipe_id"]}),
+    ("log_made_before", True, t_log_made_before,
+     "Record that we made a recipe some time ago, when the exact date isn't known: a rough range instead. Give "
+     "recipe_id (from search_recipes or get_book) or recipe_uid, and when (how long ago). An optional rating "
+     "(1 to 10, like Dinner Log's) says how it turned out. It is added to the cooking history, so it counts as made "
+     "and keeps the recipe out of the never-made suggestions. Dates read back as the range ('2–5 yrs ago'), never "
+     "as a day. Returns the recipe, its book, the range and how many times it has now been made.",
+     {**_S(recipe_id={"type": "integer"}, recipe_uid={"type": "string", "description": "The recipe's 32-character uid"},
+           when={"type": "string", "enum": list(remembered.BUCKETS),
+                 "description": "roughly how long ago; 'unknown' when you don't know"},
+           rating={"type": "integer", "minimum": 1, "maximum": 10}), "required": ["when"]}),
     ("update_book", True, t_update_book,
      "Fix a cookbook's cuisine or tags. Only these can change: give cuisine to set it (an empty string clears it), "
      "add_tags / remove_tags to change tags. Use the cuisine and tag names list_categories shows when one fits. "
@@ -517,6 +572,7 @@ TOOLS = [
            remove_tags={"type": "array", "items": {"type": "string"}}), "required": ["book_id"]}),
 ]
 WRITE_TOOLS = {
+    "log_made_before": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
     "set_want_to_try": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     "update_book": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
 }

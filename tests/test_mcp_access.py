@@ -45,6 +45,14 @@ def want_flag(rid):
         con.close()
 
 
+def remembered_count(rid):
+    con = A.connect()
+    try:
+        return con.execute("SELECT COUNT(*) FROM remembered WHERE recipe_id=?", (rid,)).fetchone()[0]
+    finally:
+        con.close()
+
+
 @pytest.fixture()
 def rid():
     """A recipe that isn't starred; put back afterward whatever a test did to it."""
@@ -54,6 +62,7 @@ def rid():
     yield r
     con = A.connect()
     con.execute("UPDATE recipes SET want_to_try=0 WHERE id=?", (r,))
+    con.execute("DELETE FROM remembered WHERE recipe_id=?", (r,))
     con.commit()
     con.close()
 
@@ -117,14 +126,23 @@ def test_tools_call(c, monkeypatch, rid, caller, write, url_token, status, expec
     else:
         assert r["error"]["code"] == -32602 and want_flag(rid) == 0
 
+    # the remembered-cooking write tool: the same rule, and it writes nothing when refused
+    r = rpc(c, "tools/call", {"name": "log_made_before", "arguments": {"recipe_id": rid, "when": "past_year"}},
+            url=url, headers=headers).json
+    if "log_made_before" in expected:
+        assert not r["result"].get("isError")
+        assert remembered_count(rid) == 1
+    else:
+        assert r["error"]["code"] == -32602 and remembered_count(rid) == 0
+
 
 def test_path_token_cannot_write_through_a_batch(c, monkeypatch, rid):
     monkeypatch.setattr(MC, "MCP_WRITE", True)
     batch = [{"jsonrpc": "2.0", "id": i, "method": "tools/call",
-              "params": {"name": n, "arguments": {"recipe_id": rid, "want": True}}}
-             for i, n in enumerate(["set_want_to_try", "update_book"])]
+              "params": {"name": n, "arguments": {"recipe_id": rid, "want": True, "when": "past_year"}}}
+             for i, n in enumerate(["set_want_to_try", "update_book", "log_made_before"])]
     out = c.post(f"/mcp/{TOKEN}", json=batch).json
-    assert [r["error"]["code"] for r in out] == [-32602, -32602] and want_flag(rid) == 0
+    assert [r["error"]["code"] for r in out] == [-32602] * 3 and want_flag(rid) == 0 and remembered_count(rid) == 0
 
 
 def test_path_token_wins_over_a_header(c, monkeypatch):

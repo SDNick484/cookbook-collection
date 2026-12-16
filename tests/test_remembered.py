@@ -375,3 +375,106 @@ def test_entries_newest_first():
         assert len(RM.entries(con, rid)) == 4
     finally:
         con.close()
+
+
+# --------------------------------------------------------------------------- the MCP tool and its labels
+import mcp as MC  # noqa: E402
+
+MCP_TOKEN = "remembered-test-token_Q1"
+
+
+@pytest.fixture()
+def mcp_client(monkeypatch):
+    monkeypatch.setattr(MC, "MCP_TOKEN", MCP_TOKEN)
+    monkeypatch.setattr(MC, "MCP_PUBLIC", True)
+    monkeypatch.setattr(MC, "MCP_WRITE", True)
+    monkeypatch.setattr(MC, "MCP_URL_TOKEN", True)
+    return A.app.test_client()
+
+
+def mcp_call(client, name, arguments, headers=None):
+    h = {"Authorization": f"Bearer {MCP_TOKEN}"} if headers is None else headers
+    r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                  "params": {"name": name, "arguments": arguments}}, headers=h)
+    assert r.status_code == 200, r.data
+    return r.json
+
+
+def test_mcp_log_made_before(mcp_client):
+    bid, ids = shelf("Rmnumbat Tool", (1,))
+    rid = ids[1]
+    r = mcp_call(mcp_client, "log_made_before", {"recipe_id": rid, "when": "5_10_years", "rating": 8})
+    out = r["result"]["structuredContent"]
+    assert not r["result"].get("isError")
+    assert out["when"] == "5–10 yrs ago" and out["book"] == "Rmnumbat Tool" and out["times_made"] == 1
+    assert out["recipe"] in r["result"]["content"][0]["text"] and "5–10 yrs ago" in r["result"]["content"][0]["text"]
+    con = A.connect()
+    try:
+        row = con.execute("SELECT bucket, rating, created_by FROM remembered WHERE recipe_id=?", (rid,)).fetchone()
+        assert tuple(row) == ("5_10_years", 8, "mcp")   # rating 8 of 10 is 4 stars, stored as 8 half-stars
+    finally:
+        con.close()
+    # the label stands in for the stored day, wherever MCP output shows a last date
+    r = mcp_call(mcp_client, "search_recipes", {"query": "Rmnumbat"})
+    rec = next(x for x in r["result"]["structuredContent"]["recipes"] if x["id"] == rid)
+    assert rec["cooked_last"] == "5–10 yrs ago" and "cooked_last_label" not in rec
+    day = RM.approx_day("5_10_years")
+    assert day not in str(r["result"]) and "20" not in rec["cooked_last"]
+    r = mcp_call(mcp_client, "get_book", {"book_id": bid})
+    book = r["result"]["structuredContent"]
+    assert book["cooked_last"] == "5–10 yrs ago" and day not in str(r["result"])
+    assert next(x for x in book["recipes"] if x["id"] == rid)["cooked_last"] == "5–10 yrs ago"
+    r = mcp_call(mcp_client, "search_books", {"query": "Rmnumbat"})
+    assert day not in str(r["result"]) and "cooked_last_label" not in str(r["result"])
+
+
+def test_mcp_log_made_before_by_uid_unknown_and_junk(mcp_client):
+    _bid, ids = shelf("Rmbilby Tool", (1,))
+    con = A.connect()
+    uid = con.execute("SELECT uid FROM recipes WHERE id=?", (ids[1],)).fetchone()[0]
+    con.close()
+    out = mcp_call(mcp_client, "log_made_before", {"recipe_uid": uid, "when": "unknown"})["result"]["structuredContent"]
+    assert out["when"] == "date unknown" and out["times_made"] == 1
+    out = mcp_call(mcp_client, "log_made_before", {"recipe_uid": uid, "when": "past_year"})["result"]["structuredContent"]
+    assert out["when"] == "in the past year" and out["times_made"] == 2
+    for args, text in (({"recipe_id": ids[1], "when": "last_week"}, "must be one of"),
+                       ({"recipe_id": ids[1], "when": "past_year", "rating": 11}, "rating must be 1 to 10"),
+                       ({"recipe_id": ids[1], "when": "past_year", "rating": 0}, "rating must be 1 to 10"),
+                       ({"recipe_id": 999999999, "when": "past_year"}, "No such recipe"),
+                       ({"recipe_uid": "0" * 32, "when": "past_year"}, "No such recipe"),
+                       ({"when": "past_year"}, "recipe_id or recipe_uid")):
+        r = mcp_call(mcp_client, "log_made_before", args)["result"]
+        assert r["isError"] is True and text in r["content"][0]["text"], (args, r)
+    con = A.connect()
+    try:
+        assert con.execute("SELECT COUNT(*) FROM remembered WHERE recipe_id=?", (ids[1],)).fetchone()[0] == 2
+    finally:
+        con.close()
+
+
+def test_mcp_dated_cooking_keeps_its_date(mcp_client, dl):
+    _bid, ids = shelf("Rmpademelon Tool", (1,))
+    dl(20, "Rmpademelon Tool", 1, 8)
+    rec = next(x for x in mcp_call(mcp_client, "search_recipes", {"query": "Rmpademelon"})
+               ["result"]["structuredContent"]["recipes"] if x["id"] == ids[1])
+    assert rec["cooked_last"] == ago(20) and "cooked_last_label" not in rec
+
+
+def test_mcp_suggest_and_stats_show_ranges(mcp_client, dl):
+    bid, ids = shelf("Rmquoll Tool", (1,))
+    lapsed_bid, lapsed_ids = shelf("Rmbandicoot Tool", (1,))
+    dl(20, "Rmquoll Tool", 1)
+    remember(ids[1], "past_year", 9)
+    remember(lapsed_ids[1], "1_2_years")
+    day, lapsed_day = RM.approx_day("past_year"), RM.approx_day("1_2_years")
+    r = mcp_call(mcp_client, "suggest_recipes", {"mode": "favorites", "count": 20})
+    text = str(r["result"]["structuredContent"])
+    assert "cooked_last_label" not in text and day not in text
+    stats = mcp_call(mcp_client, "cooking_stats", {})["result"]["structuredContent"]
+    text = str(stats)
+    assert "last_label" not in text and "last_dated" not in text and lapsed_day not in text
+    top = {x["id"]: x for x in stats["top_books"]}
+    assert top[bid]["last"] == ago(20)                       # a dated cooking is still a date
+    assert top[lapsed_bid]["last"] == "1–2 yrs ago"
+    lapsed = {x["id"]: x for x in stats["shelf_check"]["lapsed"]}
+    assert lapsed[lapsed_bid]["last"] == "1–2 yrs ago"

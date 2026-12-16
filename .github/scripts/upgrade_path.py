@@ -181,6 +181,12 @@ def verify(old_data, new_data, base, health, log_text):
     check(notified_cols == ["book_id", "item_id", "total_cents", "notified_at"] and count(new, "want_notified") == 0,
           "the want_notified table was added, empty")
 
+    step("Remembered cookings")
+    kinds = {r["name"]: r["type"] for r in new.execute("SELECT name, type FROM sqlite_master WHERE name IN ('remembered', 'cookings')")}
+    check(kinds == {"remembered": "table", "cookings": "view"}, f"the remembered table and the cookings view were added ({kinds})")
+    check(count(new, "remembered") == 0, "no remembered cookings for an old database")
+    check(count(new, "cookings") == count(new, "cooked"), "the cookings view holds exactly the Dinner Log cookings")
+
     step("Change history")
     cols = [r[1] for r in new.execute("PRAGMA table_info(changes)")]
     check(cols[:9] == ["id", "at", "actor", "entity", "entity_uid", "action", "before", "after", "batch_id"],

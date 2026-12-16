@@ -5,6 +5,7 @@
 # tracked top-level .py file is missing, and when either script grows a list of its own.
 app.py
 dinnerlog.py
+remembered.py
 cook.py
 scan.py
 mcp.py

@@ -253,12 +253,13 @@ def _init_db_locked():
     global HAS_FTS
     con = connect()
     con.executescript(SCHEMA)
-    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted, digital
+    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted, digital, remembered
     online.migrate(con)
     house.migrate(con)  # after online: books.kind must exist
     wanted.migrate(con)
     prices.migrate(con)  # after wanted: want_offers belongs to wanted books
     dinnerlog.migrate(con)
+    remembered.migrate(con)  # after dinnerlog: the cookings view reads cooked
     cook.migrate(con)
     wishlist.migrate(con)
     scan.migrate(con)
@@ -1989,6 +1990,7 @@ if __name__ == "__main__":
     _real.app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8767)), debug=False)
 else:
     import dinnerlog  # noqa: E402,F401 — Dinner Log history
+    import remembered  # noqa: E402,F401 — remembered cookings (made before)
     import cook  # noqa: E402,F401 — what to cook, stats, shelf
     import scan  # noqa: E402,F401 — photo index import
     import mcp  # noqa: E402,F401 — features and the MCP server

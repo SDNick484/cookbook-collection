@@ -347,6 +347,9 @@ const DIGITAL = { pdf: "PDF", epub: "EPUB", kindle: "Kindle" };
 const digitalBadge = (b) => ADMIN && DIGITAL[b.digital] ? `<div class="dig-row"><span class="dig" title="We have a digital copy: ${DIGITAL[b.digital]}">${DIGITAL[b.digital]}</span></div>` : "";
 const STATUS = { owned: "On the shelf", out: "Off the shelf", loaned: "Loaned out", gone: "No longer owned", wanted: "Want to buy" };
 const fmtDay = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
+// A last-cooked date for the screen: the range ("2–5 yrs ago") when the latest cooking is a remembered one (the server sends
+// it beside the date; the date behind it is only an approximation and is never shown), else the day.
+const lastText = (day, label) => label || fmtDay(day);
 // Same folding as the server's fold(): "creme" finds "Crème", "oeufs" finds "Œufs".
 const FOLD_EXTRA = { æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss" };
 const fold = (s) => (s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[æœøłđðþıß]/g, (c) => FOLD_EXTRA[c]);
@@ -413,7 +416,7 @@ function recipeRow(r) {
   // From Dinner Log: editors see "made 3× · last Oct 12 · 8/10" (average rating); the public view gets only the
   // count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
   const extra = [];
-  if (r.cooked_count) extra.push(`<span class="cooked">made ${r.cooked_count}×${ADMIN && r.cooked_last ? ` · last ${fmtDay(r.cooked_last)}` : ""}${ADMIN && r.cooked_avg != null ? ` · <span class="rating">${num(r.cooked_avg)}/10</span>` : ""}</span>`);
+  if (r.cooked_count) extra.push(`<span class="cooked">made ${r.cooked_count}×${ADMIN && r.cooked_last ? ` · last ${lastText(r.cooked_last, r.cooked_last_label)}` : ""}${ADMIN && r.cooked_avg != null ? ` · <span class="rating">${num(r.cooked_avg)}/10</span>` : ""}</span>`);
   if (ADMIN && r.rating != null) extra.push(`<span class="rating">${num(r.rating)}/10</span>${r.cooked_count ? " (journal)" : ""}`);
   if (ADMIN && r.last_made) extra.push(`made ${fmtDay(r.last_made)}`);
   if (ADMIN && r.notes) extra.push(esc(r.notes));
@@ -603,7 +606,7 @@ async function bookView(id, focus) {
   }
   const priv = ADMIN ? [
     b.status && b.status !== "owned" ? `<div><strong>${STATUS[b.status]}</strong>${b.status === "out" && b.out_since ? " since " + fmtDay(b.out_since) : ""}${b.loaned_to ? " to " + esc(b.loaned_to) : ""}</div>` : "",
-    b.cooked_count ? `<div>Cooked from ${b.cooked_count}× (Dinner Log), last ${fmtDay(b.cooked_last)}</div>` : "",
+    b.cooked_count ? `<div>Cooked from ${b.cooked_count}×, last ${lastText(b.cooked_last, b.cooked_last_label)}</div>` : "",
     (b.wishes || []).length ? `<div>On ${b.wishes.map((w) => esc(w.person_name) + "'s").join(", ")} wish list</div>` : "",
     b.private_notes ? `<div>${esc(b.private_notes)}</div>` : "",
     b.eyb_status ? `<div>Eat Your Books: ${esc(b.eyb_status.toLowerCase())}${b.recipe_count ? "" : " (export its recipes from EYB to fill the index)"}</div>` : "",
@@ -1931,8 +1934,8 @@ const BEST = {
     empty: "No recipe has an average rating of 8 or more yet." },
 };
 function bestRow(r) {
-  const made = r.times_made ? `made ${r.times_made}×${r.last_made ? ` · last ${fmtDay(r.last_made)}` : ""}`
-    : r.last_made ? `made ${fmtDay(r.last_made)}` : "";
+  const made = r.times_made ? `made ${r.times_made}×${r.last_made ? ` · last ${lastText(r.last_made, r.last_made_label)}` : ""}`
+    : r.last_made ? `made ${lastText(r.last_made, r.last_made_label)}` : "";
   return `<li data-id="${r.id}"><div class="rn"><a href="#/book/${r.book_id}?recipe=${r.id}">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</a>
     <div class="bk">${esc(r.book_title)}${made ? " · " + made : ""}</div></div>
     ${r.rating != null ? `<span class="rating" title="Average rating">${num(r.rating)}/10</span>` : ""}
@@ -2579,7 +2582,7 @@ async function cookView() {
         <div class="ib">${esc(x.book_title)}${x.page ? ` · p. ${esc(x.page)}` : x.url ? " · website" : ""}</div>
         <div class="in">${x.heading ? `<span class="rh">${esc(x.heading)} · </span>` : ""}${esc(x.name)}</div>
         <div class="extra">${[x.starred ? `<span class="star">★ want to try</span>` : "",
-          x.times_made ? `made ${x.times_made}×, last ${fmtDay(x.last_made)}` : x.last_made ? `made ${fmtDay(x.last_made)}` : "never made",
+          x.times_made ? `made ${x.times_made}×, last ${lastText(x.last_made, x.last_made_label)}` : x.last_made ? `made ${lastText(x.last_made, x.last_made_label)}` : "never made",
           x.best_rating != null ? `<span class="rating">${num(x.best_rating)}/10</span>` : "",
           x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : "",
           x.book_status === "out" || x.book_status === "loaned" ? "book is off the shelf" : ""].filter(Boolean).join(" · ")}</div>
@@ -2662,7 +2665,7 @@ async function statsView() {
       <div class="vbars" role="img" aria-label="Cookbook dinners per month, last 12 months">${months.map((m) => `<div class="vb" tabindex="0" data-tip="${m.label}: ${m.n} dinner${m.n === 1 ? "" : "s"}">
         <span class="vv">${m.n || ""}</span><span class="vf" style="height:${(m.n / mmax) * 100}%"></span><span class="vl">${m.label}</span></div>`).join("")}</div></div>` : ""}
     <div class="cols">
-      <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => `, last ${fmtDay(r.last)}`) : `<p class="small muted">Nothing from Dinner Log yet.</p>`}</div>
+      <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => `, last ${lastText(r.last, r.last_label)}`) : `<p class="small muted">Nothing from Dinner Log yet.</p>`}</div>
       <div class="panel"><h3>Best-rated recipes <a class="small" href="#/rated">All rated 8+ →</a></h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
       <div class="panel"><h3>Cuisines</h3><p class="small muted" style="margin-top:0">Books per cuisine${(s.cuisines.find((c) => c.name === "(none)") || {}).books ? ` · ${s.cuisines.find((c) => c.name === "(none)").books} books have no cuisine set` : ""}</p>${hbars(s.cuisines.filter((c) => c.name !== "(none)").slice(0, 14), (r) => r.name, (r) => r.books, (r) => r.name === "(none)" ? "#/" : `#/?cuisine=${encodeURIComponent(r.name)}`, (r) => ` books, ${r.cooked} dinners`)}</div>
       <div class="panel"><h3>Off the shelf <span class="muted small">${s.off_shelf.length}</span></h3>${s.off_shelf.length ? `<ul class="rlist">${s.off_shelf.map((b) => `<li><div class="rn"><a href="#/book/${b.id}">${esc(b.title)}</a></div><span class="pg">since ${fmtDay(b.out_since)}</span></li>`).join("")}</ul>` : `<p class="small muted">Everything's on the shelf. Use “Pulled out” on a book's page.</p>`}</div>
@@ -2674,7 +2677,7 @@ async function statsView() {
         ${shelfList(s.never_cooked, () => "", "Every cookbook has been cooked from at least once.")}</div>
       <div class="panel"><h3>Not cooked from in 12 months <span class="muted small">${s.shelf_check.lapsed.length}</span></h3>
         <p class="small muted" style="margin-top:0">Cooked from before, longest ago first.</p>
-        ${shelfList(s.shelf_check.lapsed, (b) => (b.last ? `last ${fmtDay(b.last)}` : "no date"), "Nothing has gone quiet: every book cooked from before was used this year.")}</div>
+        ${shelfList(s.shelf_check.lapsed, (b) => (b.last ? `last ${lastText(b.last, b.last_label)}` : "no date"), "Nothing has gone quiet: every book cooked from before was used this year.")}</div>
       <div class="panel"><h3>Cooked a lot, never rated</h3>
         <p class="small muted" style="margin-top:0">The books we use most that have no stars yet.</p>
         ${shelfList(s.shelf_check.unrated_most_cooked, (b) => `${b.n} dinner${b.n === 1 ? "" : "s"}`, "Every book we cook from has a rating.")}</div>

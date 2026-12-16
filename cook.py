@@ -487,8 +487,9 @@ def stats():
         "dinners_last_year": one(
             "SELECT count(*) FROM cooked c JOIN books b ON b.id=c.book_id WHERE b.kind IS NULL AND c.day >= ?",
             year_ago),
-        "books_cooked_from": one(
-            "SELECT count(DISTINCT c.book_id) FROM cooked c JOIN books b ON b.id=c.book_id WHERE b.kind IS NULL"),
+        "books_cooked_from": one(  # dinners and remembered cookings, like "Never cooked from"
+            f"SELECT count(DISTINCT c.book_id) FROM {remembered.COOKINGS} c JOIN books b ON b.id=c.book_id "
+            "WHERE b.kind IS NULL"),
         "top_books": books_by_dinners(con),
         "top_recipes": [dict(r) for r in con.execute(
             "SELECT r.id, r.name, r.heading, b.id AS book_id, b.title AS book_title, count(c.recipe_id) AS n, "

@@ -68,7 +68,7 @@ def test_rating_from_stars():
     assert RM.rating_from_stars(5) == 10
     assert RM.rating_from_stars(None) is None
     assert RM.rating_from_stars("") is None
-    for bad in (0, 5.5, 3.3, "x"):
+    for bad in (0, 5.5, 3.3, "x", 1e308, -1e308, "1e308", float("inf"), "nan", 10 ** 400):
         with pytest.raises(ValueError, match="Rating is 0.5–5 stars, in half stars"):
             RM.rating_from_stars(bad)
 
@@ -268,13 +268,18 @@ def test_stats_dinner_counts_exclude_memory(c, dl):
     bid, ids = shelf("Rmpotoroo Stats", (1, 2))
     lapsed_bid, lapsed_ids = shelf("Rmbettong Lapsed", (1,))
     dl(20, "Rmpotoroo Stats", 1)
-    keys = ("dinners_from_books", "dinners_last_year", "books_cooked_from", "months")
+    keys = ("dinners_from_books", "dinners_last_year", "months")    # Dinner Log dinners, and only those
     before = c.get("/admin/api/stats").json
+    assert lapsed_bid in {x["id"] for x in before["never_cooked"]}
     for _ in range(6):
         remember(ids[2], "past_year", 8)
     remember(lapsed_ids[1], "1_2_years")
     after = c.get("/admin/api/stats").json
     assert {k: after[k] for k in keys} == {k: before[k] for k in keys}
+    # A book cooked from only in memory is cooked from: it leaves "Never cooked from" and joins the tile, so they add up.
+    assert after["books_cooked_from"] == before["books_cooked_from"] + 1
+    assert lapsed_bid not in {x["id"] for x in after["never_cooked"]}
+    assert len(after["never_cooked"]) == len(before["never_cooked"]) - 1
     top = {x["id"]: x for x in after["top_books"]}
     assert top[bid]["n"] == 7 and top[bid]["last"] == ago(20) and top[bid]["last_label"] is None
     assert top[lapsed_bid]["n"] == 1 and top[lapsed_bid]["last_label"] == "1–2 yrs ago"
@@ -332,7 +337,10 @@ def test_routes_refuse_junk(c):
                       ({"stars": 3}, "Pick when you made it"),
                       ({"when": "past_year", "stars": 6}, RM.RATING_ERROR),
                       ({"when": "past_year", "stars": 3.3}, RM.RATING_ERROR),
-                      ({"when": "past_year", "stars": "lots"}, RM.RATING_ERROR)):
+                      ({"when": "past_year", "stars": "lots"}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": 1e308}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": "1e308"}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": 10 ** 400}, RM.RATING_ERROR)):
         r = c.post(url, json=body)
         assert r.status_code == 400, body
         assert r.json["error"].startswith(msg), r.json

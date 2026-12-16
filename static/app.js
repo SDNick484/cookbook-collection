@@ -2679,7 +2679,8 @@ async function cookView() {
         <div class="ib">${esc(x.book_title)}${x.page ? ` · p. ${esc(x.page)}` : x.url ? " · website" : ""}</div>
         <div class="in">${x.heading ? `<span class="rh">${esc(x.heading)} · </span>` : ""}${esc(x.name)}</div>
         <div class="extra">${[x.starred ? `<span class="star">★ want to try</span>` : "",
-          x.times_made ? `made ${x.times_made}×, last ${lastText(x.last_made, x.last_made_label)}` : x.last_made ? `made ${lastText(x.last_made, x.last_made_label)}` : "never made",
+          x.times_made ? `made ${x.times_made}×${x.last_made || x.last_made_label ? `, last ${lastText(x.last_made, x.last_made_label)}` : ""}`
+            : x.last_made ? `made ${lastText(x.last_made, x.last_made_label)}` : "never made",
           x.best_rating != null ? `<span class="rating">${num(x.best_rating)}/10</span>` : "",
           x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : "",
           x.book_status === "out" || x.book_status === "loaned" ? "book is off the shelf" : ""].filter(Boolean).join(" · ")}</div>
@@ -2762,9 +2763,9 @@ async function statsView() {
       <div class="vbars" role="img" aria-label="Cookbook dinners per month, last 12 months">${months.map((m) => `<div class="vb" tabindex="0" data-tip="${m.label}: ${m.n} dinner${m.n === 1 ? "" : "s"}">
         <span class="vv">${m.n || ""}</span><span class="vf" style="height:${(m.n / mmax) * 100}%"></span><span class="vl">${m.label}</span></div>`).join("")}</div></div>` : ""}
     <div class="cols">
-      <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => `, last ${lastText(r.last, r.last_label)}`) : `<p class="small muted">Nothing from Dinner Log yet.</p>`}</div>
+      <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => (r.last || r.last_label ? `, last ${lastText(r.last, r.last_label)}` : "")) : `<p class="small muted">Nothing cooked from a book yet.</p>`}</div>
       <div class="panel"><h3>Best-rated recipes <a class="small" href="#/rated">All rated 8+ →</a></h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
-      <div class="panel"><h3>Cuisines</h3><p class="small muted" style="margin-top:0">Books per cuisine${(s.cuisines.find((c) => c.name === "(none)") || {}).books ? ` · ${s.cuisines.find((c) => c.name === "(none)").books} books have no cuisine set` : ""}</p>${hbars(s.cuisines.filter((c) => c.name !== "(none)").slice(0, 14), (r) => r.name, (r) => r.books, (r) => r.name === "(none)" ? "#/" : `#/?cuisine=${encodeURIComponent(r.name)}`, (r) => ` books, ${r.cooked} dinners`)}</div>
+      <div class="panel"><h3>Cuisines</h3><p class="small muted" style="margin-top:0">Books per cuisine${(s.cuisines.find((c) => c.name === "(none)") || {}).books ? ` · ${s.cuisines.find((c) => c.name === "(none)").books} books have no cuisine set` : ""}</p>${hbars(s.cuisines.filter((c) => c.name !== "(none)").slice(0, 14), (r) => r.name, (r) => r.books, (r) => r.name === "(none)" ? "#/" : `#/?cuisine=${encodeURIComponent(r.name)}`, (r) => ` books, cooked ${r.cooked}×`)}</div>
       <div class="panel"><h3>Off the shelf <span class="muted small">${s.off_shelf.length}</span></h3>${s.off_shelf.length ? `<ul class="rlist">${s.off_shelf.map((b) => `<li><div class="rn"><a href="#/book/${b.id}">${esc(b.title)}</a></div><span class="pg">since ${fmtDay(b.out_since)}</span></li>`).join("")}</ul>` : `<p class="small muted">Everything's on the shelf. Use “Pulled out” on a book's page.</p>`}</div>
     </div>
     <h2 class="stats-h">Shelf check</h2>
@@ -2777,7 +2778,7 @@ async function statsView() {
         ${shelfList(s.shelf_check.lapsed, (b) => (b.last ? `last ${lastText(b.last, b.last_label)}` : "no date"), "Nothing has gone quiet: every book cooked from before was used this year.")}</div>
       <div class="panel"><h3>Cooked a lot, never rated</h3>
         <p class="small muted" style="margin-top:0">The books we use most that have no stars yet.</p>
-        ${shelfList(s.shelf_check.unrated_most_cooked, (b) => `${b.n} dinner${b.n === 1 ? "" : "s"}`, "Every book we cook from has a rating.")}</div>
+        ${shelfList(s.shelf_check.unrated_most_cooked, (b) => `cooked ${b.n}×`, "Every book we cook from has a rating.")}</div>
       <div class="panel"><h3>Index coverage</h3>${(() => {
         const ix = s.shelf_check.index;
         return `<p class="small muted" style="margin-top:0">${ix.indexed} of ${ix.total} cookbooks have an index in the catalog.</p>

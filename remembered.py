@@ -49,10 +49,11 @@ def rating_from_stars(stars):
     try:
         if isinstance(stars, bool):
             raise ValueError
-        value = float(stars)
-        if not math.isfinite(value) or value * 2 != int(value * 2) or not 0.5 <= value <= 5:
+        value = float(stars)  # an int too big for a float is an OverflowError
+        # The range first: 1e308 is finite, but doubling it is not, and int() of that overflows.
+        if not math.isfinite(value) or not 0.5 <= value <= 5 or value * 2 != int(value * 2):
             raise ValueError
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(RATING_ERROR) from None
     return int(value * 2)
 

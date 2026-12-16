@@ -70,6 +70,12 @@ def book():
     con.close()
 
 
+def as_shown(page, day):
+    """The day as the page would show a date (fmtDay), with its year: what must never appear for a remembered one."""
+    return page.evaluate("""(d) => new Date(d + "T12:00:00").toLocaleDateString(undefined,
+      { month: "short", day: "numeric", year: "numeric" })""", day)
+
+
 def test_book_page_shows_the_range_not_a_date(server, page, book):
     bid, rid = book
     day = remembered.approx_day("2_5_years")
@@ -82,6 +88,9 @@ def test_book_page_shows_the_range_not_a_date(server, page, book):
     assert f"last {RANGE}" in view and "Dinner Log" not in view, view
     assert "Cooked from 1×" in view
     assert day not in view
+    shown = as_shown(page, day)                          # "Jun 16, 2023": how fmtDay would have shown the day
+    assert shown == page.evaluate("(d) => fmtDay(d)", day)  # (the page's own helper agrees: not this year, so a year)
+    assert shown and shown not in view, (shown, view)
 
 
 def test_favorites_and_highly_rated_show_the_range(server, page, book):
@@ -265,3 +274,43 @@ def test_header_without_a_last_date(server, page, book):
     view = " ".join(page.inner_text("#view").split())
     assert "Cooked from 1×" in view, view
     assert "Cooked from 1×, last" not in view, view
+
+
+# --------------------------------------------------------------------------- "Don't know" only: a count, no last date
+@pytest.fixture()
+def unknown():
+    """A cookbook (no star rating) with one recipe made once, date unknown, and never logged."""
+    con = A.connect()
+    bid = con.execute("INSERT INTO books(title) VALUES ('Undated Quokka Kitchen')").lastrowid
+    rid = con.execute("INSERT INTO recipes(book_id, name, page) VALUES (?,?,?)",
+                      (bid, "Quokkaberry Stew", "7")).lastrowid
+    con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating) VALUES (?,?,?,?)", (rid, "unknown", None, 8))
+    con.commit()
+    con.close()
+    yield bid, rid
+    con = A.connect()
+    con.execute("DELETE FROM remembered WHERE recipe_id=?", (rid,))
+    con.execute("DELETE FROM books WHERE id=?", (bid,))
+    con.commit()
+    con.close()
+
+
+def test_cook_card_without_a_last_date(server, page, unknown):
+    page.goto(f"{server}/admin#/cook")
+    page.get_by_role("button", name="Not lately").click()
+    page.fill("#ci0", "quokkaberry")
+    card = page.locator("a.idea.cook", has_text="Quokkaberry Stew")
+    card.wait_for()
+    text = " ".join(card.locator(".extra").inner_text().split())
+    assert text == "made 1× · 8/10", text
+
+
+def test_stats_without_a_last_date(server, page, unknown):
+    page.goto(f"{server}/admin#/stats")
+    page.get_by_role("heading", name="Most cooked-from books").wait_for()
+    bar = page.locator("a.hb", has_text="Undated Quokka Kitchen")
+    bar.wait_for()
+    assert bar.get_attribute("data-tip") == "Undated Quokka Kitchen: 1", bar.get_attribute("data-tip")
+    unrated = page.locator(".panel", has=page.get_by_role("heading", name="Cooked a lot, never rated"))
+    row = unrated.locator("li", has_text="Undated Quokka Kitchen")
+    assert " ".join(row.inner_text().split()) == "Undated Quokka Kitchen cooked 1×", row.inner_text()

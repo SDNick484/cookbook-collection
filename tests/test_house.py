@@ -334,7 +334,9 @@ def test_remembered_is_editor_only(c):
 
     def public():
         out = [c.get(path).data for path in (f"/api/books/{bid}", f"/api/books/by-uid/{buid}", "/api/books",
-                                              "/api/books?q=" + title.split()[0])]
+                                              "/api/books?q=" + title.split()[0], "/api/facets",
+                                              "/api/recipes?q=" + name.split()[0])]
+        assert all(out), out                                    # each one answered something to compare
         return out + [json.dumps(mcp(c, tool, args)) for tool, args in (
             ("get_book", {"book_id": bid}), ("search_books", {"query": title.split()[0]}),
             ("search_recipes", {"query": name.split()[0]}))]
@@ -342,6 +344,8 @@ def test_remembered_is_editor_only(c):
     def editor_count():
         return next(r for r in c.get(f"/admin/api/books/{bid}").json["recipes"] if r["id"] == rid_).get("cooked_count")
 
+    found = c.get("/api/recipes?q=" + name.split()[0]).json["recipes"]
+    assert rid_ in [r["id"] for r in found], name                # the search does reach the recipe
     before, mine = public(), editor_count()
     con = A.connect()
     try:

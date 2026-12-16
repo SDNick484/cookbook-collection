@@ -208,3 +208,26 @@ def test_recipe_book_matching_and_create(c):
     assert b["authors"] == ["Sabrina Ghayour"] and b["recipe_count"] == 2 and "Eat Your Books" in b["needs_review"]
     pv = upload(c, "/admin/api/eyb/preview", raw).json   # next time it's matched, nothing new
     assert pv["groups"][0]["match"]["id"] == b["id"] and pv["groups"][0]["new"] == 0
+
+
+def test_merging_a_garbled_copy_moves_its_remembered_cookings():
+    con = A.connect()
+    try:
+        bid = con.execute("INSERT INTO books(title, status) VALUES ('Merge Memories', 'owned')").lastrowid
+        good = con.execute("INSERT INTO recipes(book_id, name, page, page_sort) VALUES (?, 'Crêpes', '12', 12)",
+                           (bid,)).lastrowid
+        bad = con.execute(f"INSERT INTO recipes(book_id, name, page, page_sort) VALUES (?, 'Cr{E.GARBLED}pes', '12', 12)",
+                          (bid,)).lastrowid
+        con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating) VALUES (?, 'past_year', '2026-06-18', 8)",
+                    (good,))
+        con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating) VALUES (?, '2_5_years', '2023-06-18', 6)",
+                    (bad,))
+        con.execute("INSERT INTO remembered(recipe_id, bucket) VALUES (?, 'unknown')", (bad,))
+        con.commit()
+        E.merge_recipe(con, bad, good)
+        con.commit()
+        rows = con.execute("SELECT recipe_id, bucket, rating FROM remembered WHERE recipe_id IN (?, ?) ORDER BY id",
+                           (good, bad)).fetchall()
+        assert [tuple(r) for r in rows] == [(good, "past_year", 8), (good, "2_5_years", 6), (good, "unknown", None)]
+    finally:
+        con.close()

@@ -253,12 +253,13 @@ def _init_db_locked():
     global HAS_FTS
     con = connect()
     con.executescript(SCHEMA)
-    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted, digital
+    import dinnerlog, cook, wishlist, scan, eyb, ingredients, photos, online, ask, house, capture, changes, wanted, digital, remembered
     online.migrate(con)
     house.migrate(con)  # after online: books.kind must exist
     wanted.migrate(con)
     prices.migrate(con)  # after wanted: want_offers belongs to wanted books
     dinnerlog.migrate(con)
+    remembered.migrate(con)  # after dinnerlog: the cookings view reads cooked
     cook.migrate(con)
     wishlist.migrate(con)
     scan.migrate(con)
@@ -1104,7 +1105,7 @@ def get_book(book_id, private):
     # Public pages sync too, so their counts stay current; a pull is leased, at most one a minute (with
     # backoff after a failure), and nothing from the request reaches Dinner Log.
     dinnerlog.ensure_synced()
-    cr = dinnerlog.cooked_by_recipe(book_id)
+    cr = dinnerlog.cooked_by_recipe(book_id, private)  # editors: remembered cookings too
     for r in book["recipes"]:
         stats = cr.get(r["id"], {})
         r.update(stats if private else {k: stats[k] for k in PUBLIC_RECIPE_COOKED if k in stats})
@@ -1942,6 +1943,9 @@ def export_json():
                                   "JOIN ingredients i ON i.id=ri.ingredient_id ORDER BY i.name"):
         tags.setdefault(rid, []).append(name)
     hints = [r[0] for r in db().execute("SELECT name FROM ingredients WHERE hint=1 ORDER BY name")]
+    made_before = {}  # recipe id -> its remembered cookings (remembered.py); who recorded one stays in this database
+    for m in db().execute("SELECT recipe_id, bucket, day, rating, created_at FROM remembered ORDER BY id"):
+        made_before.setdefault(m["recipe_id"], []).append({k: m[k] for k in ("bucket", "day", "rating", "created_at")})
     for b in books:
         b["recipes"] = [dict(r) for r in db().execute("SELECT * FROM recipes WHERE book_id=? ORDER BY page_sort",
                                                       (b["id"],))]
@@ -1950,6 +1954,8 @@ def export_json():
             doc = house.export_detail(db(), r["id"])  # any recipe's ingredients and steps; absent when it has none
             if doc:
                 r["detail"] = doc
+            if r["id"] in made_before:  # only when there are some
+                r["made_before"] = made_before[r["id"]]
         photos = {}  # file names in DATA_DIR/photos
         for p in db().execute("SELECT p.recipe_id, p.file, p.taken_on, p.caption, p.dl_file FROM recipe_photos p "
                               "JOIN recipes r ON r.id=p.recipe_id WHERE r.book_id=?", (b["id"],)):
@@ -1989,6 +1995,7 @@ if __name__ == "__main__":
     _real.app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8767)), debug=False)
 else:
     import dinnerlog  # noqa: E402,F401 — Dinner Log history
+    import remembered  # noqa: E402,F401 — remembered cookings (made before)
     import cook  # noqa: E402,F401 — what to cook, stats, shelf
     import scan  # noqa: E402,F401 — photo index import
     import mcp  # noqa: E402,F401 — features and the MCP server

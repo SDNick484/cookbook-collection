@@ -877,3 +877,76 @@ def test_a_dry_run_counts_the_new_locations_and_leaves_none():
     assert con.execute("SELECT count(*) FROM locations").fetchone()[0] == 0
     assert con.execute("SELECT count(*) FROM books WHERE title='Shelf dry'").fetchone()[0] == 0
     con.close()
+
+
+# ------------------------------------------------------------------ remembered cookings (made before)
+def _remembered(con):
+    return sorted((r["uid"], r["bucket"], r["day"], r["rating"], r["created_at"]) for r in con.execute(
+        "SELECT r.uid, m.bucket, m.day, m.rating, m.created_at FROM remembered m JOIN recipes r ON r.id=m.recipe_id"))
+
+
+def _remember_some():
+    """Three remembered cookings on one recipe (two of them alike) and one on another: (uid, uid)."""
+    con = A.connect()
+    try:
+        a, b = con.execute("SELECT id, uid FROM recipes ORDER BY id LIMIT 2").fetchall()
+        con.execute("DELETE FROM remembered")
+        for rid, bucket, day, rating in ((a["id"], "2_5_years", "2023-06-20", 7), (a["id"], "unknown", None, None),
+                                         (a["id"], "unknown", None, None), (b["id"], "past_year", "2026-06-18", None)):
+            con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating, created_by) VALUES (?,?,?,?,?)",
+                        (rid, bucket, day, rating, "someone@example.com"))
+        con.commit()
+        return a["uid"], b["uid"]
+    finally:
+        con.close()
+
+
+def test_export_carries_remembered_cookings_and_import_keeps_them(client, new_catalog):
+    import importer
+    ua, ub = _remember_some()
+    con = A.connect()
+    before = _remembered(con)
+    con.close()
+    data = export(client)
+    recipes = {r["uid"]: r for b in data["books"] for r in b["recipes"]}
+    assert recipes[ua]["made_before"][0] == {"bucket": "2_5_years", "day": "2023-06-20", "rating": 7,
+                                             "created_at": recipes[ua]["made_before"][0]["created_at"]}
+    assert len(recipes[ua]["made_before"]) == 3 and len(recipes[ub]["made_before"]) == 1
+    assert sum("made_before" in r for r in recipes.values()) == 2   # only where there are some
+    assert "someone@example.com" not in str(data)                    # who recorded it stays here
+
+    new_catalog()
+    con = A.connect()
+    try:
+        importer.import_data(con, data)
+        assert _remembered(con) == before
+        importer.import_data(con, data)                               # twice: nothing doubles
+        assert _remembered(con) == before
+    finally:
+        con.close()
+
+
+def test_import_adds_missing_remembered_cookings_and_replace_replaces(client):
+    import importer
+    ua, _ub = _remember_some()
+    data = export(client)
+    entry = next(r for b in data["books"] for r in b["recipes"] if r["uid"] == ua)
+    con = A.connect()
+    try:
+        con.execute("DELETE FROM remembered WHERE bucket='unknown'")  # the two alike are gone here
+        con.execute("INSERT INTO remembered(recipe_id, bucket) SELECT id, 'over_10_years' FROM recipes WHERE uid=?", (ua,))
+        con.commit()
+        importer.import_data(con, data)                               # merge: the file's come back, ours stays
+        got = sorted(r[0] for r in con.execute(
+            "SELECT bucket FROM remembered m JOIN recipes r ON r.id=m.recipe_id WHERE r.uid=?", (ua,)))
+        assert got == ["2_5_years", "over_10_years", "unknown", "unknown"]
+        entry["made_before"] = [{"bucket": "past_year", "day": "2026-06-18", "rating": 10, "created_at": None},
+                                {"bucket": "someday", "day": None, "rating": None},
+                                {"bucket": "1_2_years", "day": "2025-06-18", "rating": 11}]
+        rep = importer.import_data(con, data, replace=True)
+        got = [tuple(r) for r in con.execute(
+            "SELECT m.bucket, m.day, m.rating FROM remembered m JOIN recipes r ON r.id=m.recipe_id WHERE r.uid=?", (ua,))]
+        assert got == [("past_year", "2026-06-18", 10)]
+        assert sum("made before" in w for w in rep.warnings) == 2
+    finally:
+        con.close()

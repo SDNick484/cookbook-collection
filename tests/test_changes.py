@@ -641,6 +641,70 @@ def test_pruned_at_startup(monkeypatch):
     assert one("SELECT 1 FROM changes WHERE label='startup-prune'") is None
 
 
+# ------------------------------------------------------------------ remembered cookings (made before)
+def remembered_rows(rid):
+    return [tuple(r) for r in q("SELECT bucket, day, rating, created_at, created_by FROM remembered WHERE recipe_id=? "
+                                "ORDER BY id", rid)]
+
+
+def test_remembered_undo(c):
+    bid = new_book(c, "Memory Lane")
+    rid = new_recipe(c, bid, "Chicken Marbella")
+    url = f"/admin/api/recipes/{rid}/made-before"
+    assert c.post(url, json={"when": "2_5_years", "stars": 4}).status_code == 201
+    ch = last_change()
+    assert (ch["entity"], ch["action"], ch["op"], ch["actor"]) == ("recipe", "update", "remembered", "lan")
+    listed = next(x for x in c.get("/admin/api/changes").get_json()["changes"] if x["id"] == ch["id"])
+    assert listed["summary"] == "Changed the recipe “Chicken Marbella” in “Memory Lane”"
+    assert listed["details"] == ["remembered making it, 2–5 yrs ago"]
+    assert undo(c, ch["id"]).status_code == 200
+    assert remembered_rows(rid) == []
+
+    c.post(url, json={"when": "past_year", "stars": 3.5})
+    c.post(url, json={"when": "unknown"})
+    both = remembered_rows(rid)
+    assert [r[:3] for r in both] == [("past_year", both[0][1], 7), ("unknown", None, None)] and both[0][1]
+    gone = c.get(url).get_json()["entries"][0]["id"]
+    assert c.delete(f"{url}/{gone}").status_code == 200
+    ch = last_change()
+    assert remembered_rows(rid) == [both[1]]
+    listed = next(x for x in c.get("/admin/api/changes").get_json()["changes"] if x["id"] == ch["id"])
+    assert listed["details"] == ["removed a remembered cooking"]
+    assert undo(c, ch["id"]).status_code == 200
+    assert remembered_rows(rid) == both          # same bucket, day, rating, and who and when it was recorded
+
+
+def test_remembered_cookings_come_back_with_a_deleted_recipe(c):
+    bid = new_book(c, "Memory Delete")
+    rid = new_recipe(c, bid, "Coq au vin")
+    c.post(f"/admin/api/recipes/{rid}/made-before", json={"when": "5_10_years", "stars": 5})
+    before = remembered_rows(rid)
+    assert c.delete(f"/admin/api/recipes/{rid}").status_code == 200
+    assert remembered_rows(rid) == []
+    assert undo(c, last_change()["id"]).status_code == 200
+    assert remembered_rows(rid) == before
+
+
+def test_remembered_words():
+    assert C.describe("remembered", [], [{"bucket": "unknown"}], {}) == "remembered making it, date unknown"
+    assert C.describe("remembered", [], [{"bucket": "past_year"}], {}) == "remembered making it, in the past year"
+    two = [{"bucket": "past_year"}, {"bucket": "over_10_years"}]
+    assert C.describe("remembered", [], two, {}) == "remembered making it 2 times"
+    assert C.describe("remembered", two, [], {}) == "removed 2 remembered cookings"
+
+
+def test_an_old_change_still_undoes_after_remembered_cookings_arrive(c):
+    """A snapshot written before the remembered list existed has no such key: an empty list is no change."""
+    bid = new_book(c, "Older Memory Kitchen")
+    rid = new_recipe(c, bid, "Gratin")
+    con = A.connect()
+    state = C.recipe_state(con, rid)
+    con.close()
+    now = C.fingerprint("recipe", state)
+    del state["remembered"]
+    assert C.fingerprint("recipe", state) == now
+
+
 # ------------------------------------------------------------------ security and privacy
 def test_routes_need_an_editor_and_a_same_site_origin(c):
     cid = new_book(c, "Gatekeeping") and last_change()["id"]

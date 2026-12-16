@@ -282,3 +282,96 @@ def test_stats_dinner_counts_exclude_memory(c, dl):
     lapsed = {x["id"]: x for x in after["shelf_check"]["lapsed"]}
     assert lapsed[lapsed_bid]["last_label"] == "1–2 yrs ago" and "last_dated" not in lapsed[lapsed_bid]
     assert bid not in lapsed                                            # cooked 20 days ago
+
+
+# --------------------------------------------------------------------------- the editor routes
+def made_before(c, rid, **kw):
+    return c.get(f"/admin/api/recipes/{rid}/made-before", **kw)
+
+
+def test_routes_round_trip(c):
+    _bid, ids = shelf("Rmantelope Routes", (1,))
+    rid = ids[1]
+    r = made_before(c, rid)
+    assert r.status_code == 200 and r.json["entries"] == []
+    assert r.json["recipe"] == {"cooked_count": 0, "cooked_avg": None, "cooked_last": None, "cooked_last_label": None,
+                                "made": False}
+    r = c.post(f"/admin/api/recipes/{rid}/made-before", json={"when": "2_5_years", "stars": 3.5})
+    assert r.status_code == 201, r.json
+    [e] = r.json["entries"]
+    assert (e["bucket"], e["label"], e["stars"]) == ("2_5_years", "2–5 yrs ago", 3.5)
+    assert set(e) == {"id", "bucket", "label", "stars", "created_at"}
+    assert '"day"' not in r.get_data(as_text=True)
+    assert r.json["recipe"]["cooked_count"] == 1 and r.json["recipe"]["made"] is True
+    assert r.json["recipe"]["cooked_avg"] == 7.0 and r.json["recipe"]["cooked_last_label"] == "2–5 yrs ago"
+    first = e["id"]
+    r = c.post(f"/admin/api/recipes/{rid}/made-before", json={"when": "unknown", "stars": None})
+    assert r.status_code == 201, r.json
+    assert [(x["bucket"], x["label"], x["stars"]) for x in r.json["entries"]] == [
+        ("2_5_years", "2–5 yrs ago", 3.5), ("unknown", "Date unknown", None)]
+    assert r.json["recipe"]["cooked_count"] == 2
+    assert '"day"' not in r.get_data(as_text=True)
+    assert made_before(c, rid).json == r.json
+    con = A.connect()
+    try:
+        assert con.execute("SELECT created_by FROM remembered WHERE id=?", (first,)).fetchone()[0] == "lan"
+    finally:
+        con.close()
+    r = c.delete(f"/admin/api/recipes/{rid}/made-before/{first}")
+    assert r.status_code == 200, r.json
+    assert [x["bucket"] for x in r.json["entries"]] == ["unknown"]
+    assert r.json["recipe"]["cooked_count"] == 1 and r.json["recipe"]["cooked_last"] is None
+    assert r.json["recipe"]["made"] is True
+
+
+def test_routes_refuse_junk(c):
+    _bid, ids = shelf("Rmquokka Junk", (1, 2))
+    url = f"/admin/api/recipes/{ids[1]}/made-before"
+    for body, msg in (({"when": "someday", "stars": 3}, "Pick when you made it"),
+                      ({"when": ["past_year"]}, "Pick when you made it"),
+                      ({"stars": 3}, "Pick when you made it"),
+                      ({"when": "past_year", "stars": 6}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": 3.3}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": "lots"}, RM.RATING_ERROR)):
+        r = c.post(url, json=body)
+        assert r.status_code == 400, body
+        assert r.json["error"].startswith(msg), r.json
+    assert c.post(url, data="[1, 2]", content_type="application/json").status_code == 400
+    assert made_before(c, ids[1]).json["entries"] == []
+    missing = 10 ** 9
+    assert made_before(c, missing).status_code == 404
+    assert c.post(f"/admin/api/recipes/{missing}/made-before", json={"when": "past_year"}).status_code == 404
+    other = c.post(f"/admin/api/recipes/{ids[2]}/made-before", json={"when": "past_year"}).json["entries"][0]["id"]
+    assert c.delete(f"{url}/{other}").status_code == 404
+    assert c.delete(f"/admin/api/recipes/{ids[2]}/made-before/{missing}").status_code == 404
+    assert len(made_before(c, ids[2]).json["entries"]) == 1
+
+
+def test_routes_need_an_editor(c):
+    _bid, ids = shelf("Rmnumbat Anon", (1,))
+    anon = {"REMOTE_ADDR": "203.0.113.9"}
+    url = f"/admin/api/recipes/{ids[1]}/made-before"
+    assert c.get(url, environ_base=anon).status_code == 401
+    assert c.post(url, json={"when": "past_year"}, environ_base=anon).status_code == 401
+    assert c.delete(f"{url}/1", environ_base=anon).status_code == 401
+    assert made_before(c, ids[1]).json["entries"] == []
+
+
+def test_entries_newest_first():
+    con = A.connect()
+    try:
+        bid, ids = add_book(con, "Rmwallaby Order", (1,))
+        rid = ids[1]
+        for bucket in ("unknown", "5_10_years", "past_year", "unknown", "2_5_years"):
+            RM.add(con, rid, bucket, None, "mcp")
+        con.commit()
+        got = RM.entries(con, rid)
+        assert [e["bucket"] for e in got] == ["past_year", "2_5_years", "5_10_years", "unknown", "unknown"]
+        assert got[3]["id"] > got[4]["id"]
+        assert con.execute("SELECT DISTINCT created_by FROM remembered WHERE recipe_id=?", (rid,)).fetchall()[0][0] == "mcp"
+        assert RM.remove(con, rid, got[0]["id"]) is True
+        assert RM.remove(con, rid, got[0]["id"]) is False
+        con.commit()
+        assert len(RM.entries(con, rid)) == 4
+    finally:
+        con.close()

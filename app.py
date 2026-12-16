@@ -1943,6 +1943,9 @@ def export_json():
                                   "JOIN ingredients i ON i.id=ri.ingredient_id ORDER BY i.name"):
         tags.setdefault(rid, []).append(name)
     hints = [r[0] for r in db().execute("SELECT name FROM ingredients WHERE hint=1 ORDER BY name")]
+    made_before = {}  # recipe id -> its remembered cookings (remembered.py); who recorded one stays in this database
+    for m in db().execute("SELECT recipe_id, bucket, day, rating, created_at FROM remembered ORDER BY id"):
+        made_before.setdefault(m["recipe_id"], []).append({k: m[k] for k in ("bucket", "day", "rating", "created_at")})
     for b in books:
         b["recipes"] = [dict(r) for r in db().execute("SELECT * FROM recipes WHERE book_id=? ORDER BY page_sort",
                                                       (b["id"],))]
@@ -1951,6 +1954,8 @@ def export_json():
             doc = house.export_detail(db(), r["id"])  # any recipe's ingredients and steps; absent when it has none
             if doc:
                 r["detail"] = doc
+            if r["id"] in made_before:  # only when there are some
+                r["made_before"] = made_before[r["id"]]
         photos = {}  # file names in DATA_DIR/photos
         for p in db().execute("SELECT p.recipe_id, p.file, p.taken_on, p.caption, p.dl_file FROM recipe_photos p "
                               "JOIN recipes r ON r.id=p.recipe_id WHERE r.book_id=?", (b["id"],)):

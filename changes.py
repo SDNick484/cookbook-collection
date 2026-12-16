@@ -15,7 +15,8 @@ its record.
   update   before/after hold only the fields that changed, and after["_fp"] a fingerprint of the row afterwards
   create   after holds the row (and a book's recipes as [uid, name, page, fingerprint]) with its fingerprint
   delete   before holds everything needed to recreate it with its uid: a book's authors, tags and recipes; a
-           recipe's ingredient tags, star, rating, notes, house details, lines, steps and Dinner Log manual links;
+           recipe's ingredient tags, star, rating, notes, house details, lines, steps, remembered cookings and
+           Dinner Log manual links;
            a shelf's sub-shelves and the books that were on them
 
 Bulk operations (`bulk=True`) share one batch_id, and keep their size down: recipes created or deleted in one book
@@ -137,6 +138,8 @@ def recipe_state(con, rid, deep=False):
         "SELECT * FROM recipe_ingredient_lines WHERE recipe_id=? ORDER BY position", (rid,))]
     s["steps"] = [{k: r[k] for k in r.keys() if k not in ("id", "recipe_id")} for r in con.execute(
         "SELECT * FROM recipe_steps WHERE recipe_id=? ORDER BY position", (rid,))]
+    s["remembered"] = [dict(r) for r in con.execute(  # made before (remembered.py); the ids are this table's own
+        "SELECT bucket, day, rating, created_at, created_by FROM remembered WHERE recipe_id=? ORDER BY id", (rid,))]
     if deep:
         s["photos"] = con.execute("SELECT count(*) FROM recipe_photos WHERE recipe_id=?", (rid,)).fetchone()[0]
         s["dl_link"] = [[m, k] for m, k in con.execute("SELECT meal_id, meal_key FROM dl_link WHERE recipe_id=?", (rid,))]
@@ -190,6 +193,7 @@ def fields(kind, s):
         if det is not None:
             f["detail_updated_at"] = det.pop("updated_at", None)
         f["detail"], f["lines"], f["steps"] = det, s["lines"], s["steps"]
+        f["remembered"] = s.get("remembered") or []  # a snapshot from before remembered cookings: none
     return f
 
 
@@ -202,6 +206,8 @@ def fingerprint(kind, s):
              and not (k == "digital" and v is None)}  # books.digital (app.migrate_digital): the same
     if kind == "recipe":
         f["book_uid"] = s["book_uid"]
+        if not f["remembered"]:  # added after changes were recorded: none is how every older fingerprint was taken
+            del f["remembered"]
     raw = json.dumps(f, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:FP_LEN]
 
@@ -421,7 +427,8 @@ def _location_ok(con, lid):
 
 
 def _write_doc(con, rid, vals, cur=None):
-    """House recipe details, lines and steps from a state's raw columns: whichever of them `vals` has."""
+    """House recipe details, lines and steps, and remembered cookings, from a state's raw columns: whichever of them
+    `vals` has."""
     if "detail" in vals or "detail_updated_at" in vals:
         cur_det = (cur or {}).get("detail") or {}
         det = vals["detail"] if "detail" in vals else (cur_det or None)
@@ -437,7 +444,7 @@ def _write_doc(con, rid, vals, cur=None):
             cols = [k for k in det if k in _cols(con, "recipe_details") and k != "recipe_id"]
             con.execute(f"INSERT INTO recipe_details(recipe_id, {', '.join(cols)}) VALUES (?, {', '.join('?' * len(cols))})",
                         [rid, *(det[k] for k in cols)])
-    for key, table in (("lines", "recipe_ingredient_lines"), ("steps", "recipe_steps")):
+    for key, table in (("lines", "recipe_ingredient_lines"), ("steps", "recipe_steps"), ("remembered", "remembered")):
         if key not in vals:
             continue
         con.execute(f"DELETE FROM {table} WHERE recipe_id=?", (rid,))
@@ -536,7 +543,8 @@ def _restore_recipe(con, rec, s, bid=None, record=True):
         raise Conflict(f"Can't restore the recipe “{name}”: that web link is saved in its book again.")
     rid = _insert(con, "recipes", s["row"], {"uid": s["uid"], "book_id": bid}, s.get("id"))
     _set_tags(con, rid, s.get("tags"))
-    _write_doc(con, rid, {"detail": s.get("detail"), "lines": s.get("lines") or [], "steps": s.get("steps") or []})
+    _write_doc(con, rid, {"detail": s.get("detail"), "lines": s.get("lines") or [], "steps": s.get("steps") or [],
+                          "remembered": s.get("remembered") or []})
     for meal_id, key in s.get("dl_link") or []:
         con.execute("INSERT OR IGNORE INTO dl_link(meal_id, recipe_id, meal_key) VALUES (?,?,?)", (meal_id, rid, key))
     if s.get("photos"):
@@ -711,7 +719,7 @@ FIELD = {"title": "title", "subtitle": "subtitle", "isbn": "ISBN", "publisher": 
          "eyb_status": "EYB status", "out_since": "out since", "site": "site", "name": "name", "heading": "heading",
          "page": "page", "notes": "notes", "last_made": "last made", "url": "link", "detail": "details",
          "lines": "ingredients", "steps": "steps", "parent_id": "place", "sort_order": "position", "source": "source",
-         "legacy_category": "old category", "kind": "kind", "ext_id": "web id"}
+         "legacy_category": "old category", "kind": "kind", "ext_id": "web id", "remembered": "made before"}
 HIDDEN = {"page_sort", "updated_at", "enriched_at", "detail_updated_at", "created_at", "_fp"}
 LONG = {"description", "private_notes", "notes", "needs_review"}
 STATUS = {"owned": "on the shelf", "out": "out", "loaned": "loaned", "gone": "no longer owned", "wanted": "wanted"}
@@ -746,12 +754,29 @@ def describe(k, b, a, paths):
         return f"{FIELD[k]} edited" + (f" ({nb} → {na})" if nb != na else "")
     if k == "detail":
         return "details edited"
+    if k == "remembered":
+        return _remembered_words(b or [], a or [])
     name = FIELD.get(k, k.replace("_", " "))
     if k in LONG and (len(str(b or "")) > 40 or len(str(a or "")) > 40):
         return f"{name} edited" if b and a else (f"{name} added" if a else f"{name} cleared")
     if k == "parent_id":
         return f"moved under {_v(k, a, paths)}" if a else "moved to the top level"
     return f"{name} {_v(k, b, paths)} → {_v(k, a, paths)}"
+
+
+def _remembered_words(b, a):
+    import remembered
+    added, removed = len(a) - len(b), len(b) - len(a)
+    if added == 1:
+        new = [x for x in a if x not in b] or a[-1:]
+        return f"remembered making it, {remembered.when_said(new[-1].get('bucket'))}"
+    if added > 1:
+        return f"remembered making it {added} times"
+    if removed == 1:
+        return "removed a remembered cooking"
+    if removed > 1:
+        return f"removed {removed} remembered cookings"
+    return f"{FIELD['remembered']} edited"
 
 
 def _plural(n, word):

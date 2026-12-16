@@ -529,6 +529,7 @@ def _recipe(ctx, bid, src, label, rep):
         ctx.rec.created("recipe", rid)
         if names:
             _set_ingredients(ctx, rid, names)
+        _set_remembered(ctx, rid, src.get("made_before"), label, rep)
         rep.counts["recipes"]["insert"] += 1
         ctx.claimed_recipes.add(rid)
     else:
@@ -540,11 +541,60 @@ def _recipe(ctx, bid, src, label, rep):
         tagged = _set_ingredients(ctx, rid, names) if names is not None else False
         if changes:
             con.execute(f"UPDATE recipes SET {','.join(f'{k}=?' for k in changes)} WHERE id=?", [*changes.values(), rid])
-        rep.counts["recipes"]["update" if changes or tagged else "skip"] += 1
+        made = _set_remembered(ctx, rid, src.get("made_before"), label, rep)
+        rep.counts["recipes"]["update" if changes or tagged or made else "skip"] += 1
     ctx.book_recipes.add(rid)
     _set_photos(ctx, rid, src.get("photos"), label, rep)
     if "detail" in src:
         _set_detail(ctx, rid, src["detail"], label, rep)
+
+
+def _remembered_entries(raw, label, rep):
+    """The file's remembered cookings (export key `made_before`) as (bucket, day, rating, created_at); an entry that
+    isn't one is reported and left out."""
+    import remembered
+    out = []
+    for n, m in enumerate(raw if isinstance(raw, list) else [], 1):
+        m = m if isinstance(m, dict) else {}
+        bucket, day, rating = m.get("bucket"), m.get("day"), m.get("rating")
+        ok = isinstance(bucket, str) and bucket in remembered.BUCKETS
+        if ok and bucket == "unknown":
+            ok = day is None
+        elif ok:
+            ok = isinstance(day, str) and bool(DAY.fullmatch(day))
+        ok = ok and (rating is None or (type(rating) is int and 1 <= rating <= 10))
+        if not ok:
+            rep.warnings.append(f"{label}: made before entry #{n} isn't one, left out")
+            continue
+        at = m.get("created_at")
+        out.append((bucket, day, rating, at if isinstance(at, str) and TIMESTAMP.fullmatch(at) else None))
+    return out
+
+
+def _set_remembered(ctx, rid, raw, label, rep):
+    """A recipe's remembered cookings. Merging adds the file's that aren't here (same range, day and rating, counted,
+    so two alike in the file are two here); --replace makes them the file's (none, when it lists none). The recipe
+    was touched on ctx.rec before this runs. True when anything changed."""
+    con = ctx.con
+    want = _remembered_entries(raw, label, rep)
+    have = [tuple(r) for r in con.execute("SELECT bucket, day, rating FROM remembered WHERE recipe_id=? ORDER BY id",
+                                          (rid,))]
+    if ctx.replace:
+        if sorted(have, key=repr) == sorted((w[:3] for w in want), key=repr):
+            return False
+        con.execute("DELETE FROM remembered WHERE recipe_id=?", (rid,))
+        add = want
+    else:
+        add, left = [], list(have)
+        for w in want:
+            if w[:3] in left:
+                left.remove(w[:3])
+            else:
+                add.append(w)
+    for bucket, day, rating, at in add:
+        con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating, created_at) "
+                    "VALUES (?,?,?,?,coalesce(?, strftime('%Y-%m-%dT%H:%M:%S','now')))", (rid, bucket, day, rating, at))
+    return bool(add) or (ctx.replace and bool(have))
 
 
 def _set_detail(ctx, rid, raw, label, rep):
@@ -566,13 +616,14 @@ def _set_detail(ctx, rid, raw, label, rep):
 
 # ------------------------------------------------------------------ the import
 class _Ctx:
-    def __init__(self, con, photos_dir=None):
+    def __init__(self, con, photos_dir=None, replace=False):
         A = _app()  # first: app imports the feature modules (changes among them) in its own order
         import changes, ingredients
         self.A, self.ing, self.con = A, ingredients, con
         # The change history: one batch by "importer", so More -> Recent changes can show and undo the import.
         self.rec = changes.Recorder(con, op="JSON import", actor="importer", bulk=True)
         self.photos_dir = Path(photos_dir) if photos_dir else None
+        self.replace = replace   # --replace: a recipe's remembered cookings become the file's (see _set_remembered)
         self.refs = set()        # (kind, file name) the imported books reference
         self.book_files = set()  # the same for the book being imported; kept only if it went through
         self.cols = {t: _columns(con, t) for t in ("books", "recipes")}
@@ -680,7 +731,7 @@ def import_data(con, data, *, replace=False, dry_run=False, photos_dir=None, log
         raise RuntimeError("import_data needs a connection with no open transaction")
     if photos_dir is not None and not Path(photos_dir).is_dir():
         raise ImportFileError(f"--photos: {photos_dir} is not a folder")
-    rep, ctx = Report(), _Ctx(con, photos_dir)
+    rep, ctx = Report(), _Ctx(con, photos_dir, replace)
     rep.dry_run = dry_run
     con.execute("BEGIN IMMEDIATE")  # take the write lock now, and keep one transaction for the whole import
     try:

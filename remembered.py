@@ -21,6 +21,7 @@ BUCKETS = {
 COOKINGS = "cookings"  # the view: recipe_id, book_id, day, rating, src ('dl' or 'memory')
 
 RATING_ERROR = "Rating is 0.5–5 stars, in half stars"
+WHEN_ERROR = "Pick when you made it: " + ", ".join(BUCKETS)
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS remembered (
@@ -85,3 +86,109 @@ def last_label(last, last_dated, today=None):
     if last and (last_dated is None or last > last_dated):
         return range_label(last, today)
     return None
+
+
+def when_said(bucket):
+    """What the editor said when they recorded it, in words: 'in the past year', '2–5 yrs ago', 'date unknown'."""
+    if bucket == "past_year":
+        return "in the past year"
+    if bucket == "unknown":
+        return "date unknown"
+    return f"{BUCKETS[bucket][0]} ago" if bucket in BUCKETS else str(bucket)
+
+
+# --------------------------------------------------------------------------- reading and writing them
+# Imported here, below the pure helpers: dinnerlog and cook read those at import, and app imports them.
+from flask import abort, g, jsonify, request  # noqa: E402
+
+from app import app, db, editor_required, make_err  # noqa: E402
+
+
+def entries(con, recipe_id):
+    """A recipe's remembered cookings, newest first (unknown dates last). The stored day is an approximation, so it
+    is never sent: `label` is its range as of today."""
+    return [{"id": r["id"], "bucket": r["bucket"], "label": range_label(r["day"]) if r["day"] else "Date unknown",
+             "stars": r["rating"] / 2 if r["rating"] is not None else None, "created_at": r["created_at"]}
+            for r in con.execute("SELECT id, bucket, day, rating, created_at FROM remembered WHERE recipe_id=? "
+                                 "ORDER BY coalesce(day, '') DESC, id DESC", (recipe_id,))]
+
+
+def add(con, recipe_id, bucket, stars, editor):
+    """Record one remembered cooking; returns its id. The caller commits. A bad bucket or rating is a ValueError with
+    the message to show; a recipe that isn't there is a LookupError."""
+    import changes
+    if not isinstance(bucket, str) or bucket not in BUCKETS:
+        raise ValueError(WHEN_ERROR)
+    rating = rating_from_stars(stars)
+    if not con.execute("SELECT 1 FROM recipes WHERE id=?", (recipe_id,)).fetchone():
+        raise LookupError("No such recipe")
+    rec = changes.Recorder(con, op="remembered", actor=editor)
+    rec.recipe(recipe_id)
+    mid = con.execute("INSERT INTO remembered(recipe_id, bucket, day, rating, created_by) VALUES (?,?,?,?,?)",
+                      (recipe_id, bucket, approx_day(bucket), rating, editor)).lastrowid
+    rec.finish()
+    return mid
+
+
+def remove(con, recipe_id, entry_id):
+    """Delete one of this recipe's remembered cookings; False when it has no such entry. The caller commits."""
+    import changes
+    if not con.execute("SELECT 1 FROM remembered WHERE id=? AND recipe_id=?", (entry_id, recipe_id)).fetchone():
+        return False
+    rec = changes.Recorder(con, op="remembered")
+    rec.recipe(recipe_id)
+    con.execute("DELETE FROM remembered WHERE id=? AND recipe_id=?", (entry_id, recipe_id))
+    rec.finish()
+    return True
+
+
+# --------------------------------------------------------------------------- routes (editors only)
+def _panel(con, rid):
+    """The panel's list and the recipe's made line, both as an editor sees them."""
+    import dinnerlog
+    last_made = con.execute("SELECT last_made FROM recipes WHERE id=?", (rid,)).fetchone()[0]
+    stats = dinnerlog.cooked_stats_for([rid]).get(rid, {})
+    line = {"cooked_count": stats.get("cooked_count", 0), "cooked_avg": stats.get("cooked_avg"),
+            "cooked_last": stats.get("cooked_last"), "cooked_last_label": stats.get("cooked_last_label")}
+    line["made"] = bool(line["cooked_count"] or last_made)
+    return {"entries": entries(con, rid), "recipe": line}
+
+
+def _recipe_or_404(con, rid):
+    if not con.execute("SELECT 1 FROM recipes WHERE id=?", (rid,)).fetchone():
+        abort(404)
+
+
+@app.get("/admin/api/recipes/<int:rid>/made-before")
+@editor_required
+def made_before_list(rid):
+    con = db()
+    _recipe_or_404(con, rid)
+    return jsonify(_panel(con, rid))
+
+
+@app.post("/admin/api/recipes/<int:rid>/made-before")
+@editor_required
+def made_before_add(rid):
+    con = db()
+    _recipe_or_404(con, rid)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return make_err(400, "Send a JSON object with when and stars")
+    try:
+        add(con, rid, data.get("when"), data.get("stars"), g.editor)
+    except ValueError as e:
+        con.rollback()
+        return make_err(400, str(e))
+    con.commit()
+    return jsonify(_panel(con, rid)), 201
+
+
+@app.delete("/admin/api/recipes/<int:rid>/made-before/<int:mid>")
+@editor_required
+def made_before_remove(rid, mid):
+    con = db()
+    if not remove(con, rid, mid):
+        abort(404)
+    con.commit()
+    return jsonify(_panel(con, rid))

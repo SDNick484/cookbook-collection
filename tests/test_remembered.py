@@ -463,18 +463,25 @@ def test_mcp_dated_cooking_keeps_its_date(mcp_client, dl):
 def test_mcp_suggest_and_stats_show_ranges(mcp_client, dl):
     bid, ids = shelf("Rmquoll Tool", (1,))
     lapsed_bid, lapsed_ids = shelf("Rmbandicoot Tool", (1,))
+    fav_bid, fav_ids = shelf("Rmechidna Tool", (1,), cuisine="Rmechidnacuisine")
     dl(20, "Rmquoll Tool", 1)
     remember(ids[1], "past_year", 9)
     remember(lapsed_ids[1], "1_2_years")
-    day, lapsed_day = RM.approx_day("past_year"), RM.approx_day("1_2_years")
-    r = mcp_call(mcp_client, "suggest_recipes", {"mode": "favorites", "count": 20})
-    text = str(r["result"]["structuredContent"])
-    assert "cooked_last_label" not in text and day not in text
+    remember(fav_ids[1], "2_5_years", 9)        # rated 8+, last made long ago, and only ever remembered
+    fav_day = RM.approx_day("2_5_years")
+    r = mcp_call(mcp_client, "suggest_recipes", {"mode": "favorites", "cuisine": "Rmechidnacuisine", "count": 20})
+    got = r["result"]["structuredContent"]["recipes"]
+    assert [x["id"] for x in got] == [fav_ids[1]]                     # in the result, so the checks below mean something
+    assert got[0]["cooked_last"] == "2–5 yrs ago" and "cooked_last_label" not in got[0]
+    assert fav_day not in str(r["result"])
     stats = mcp_call(mcp_client, "cooking_stats", {})["result"]["structuredContent"]
     text = str(stats)
+    lapsed_day = RM.approx_day("1_2_years")
     assert "last_label" not in text and "last_dated" not in text and lapsed_day not in text
     top = {x["id"]: x for x in stats["top_books"]}
     assert top[bid]["last"] == ago(20)                       # a dated cooking is still a date
     assert top[lapsed_bid]["last"] == "1–2 yrs ago"
     lapsed = {x["id"]: x for x in stats["shelf_check"]["lapsed"]}
     assert lapsed[lapsed_bid]["last"] == "1–2 yrs ago"
+    unrated = {x["id"]: x for x in stats["shelf_check"]["unrated_most_cooked"]}
+    assert unrated[lapsed_bid]["last"] == "1–2 yrs ago" and unrated[bid]["last"] == ago(20)

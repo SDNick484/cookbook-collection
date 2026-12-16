@@ -412,23 +412,117 @@ function bindFlags(li, r) {
     });
   }
 }
-function recipeRow(r) {
-  // From Dinner Log: editors see "made 3× · last Oct 12 · 8/10" (average rating); the public view gets only the
-  // count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
+// A row's second line. Cookings (Dinner Log dinners and remembered ones): editors see "made 3× · last Oct 12 · 8/10"
+// (average rating); the public view gets only the count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
+function rowExtras(r) {
   const extra = [];
   if (r.cooked_count) extra.push(`<span class="cooked">made ${r.cooked_count}×${ADMIN && r.cooked_last ? ` · last ${lastText(r.cooked_last, r.cooked_last_label)}` : ""}${ADMIN && r.cooked_avg != null ? ` · <span class="rating">${num(r.cooked_avg)}/10</span>` : ""}</span>`);
   if (ADMIN && r.rating != null) extra.push(`<span class="rating">${num(r.rating)}/10</span>${r.cooked_count ? " (journal)" : ""}`);
   if (ADMIN && r.last_made) extra.push(`made ${fmtDay(r.last_made)}`);
   if (ADMIN && r.notes) extra.push(esc(r.notes));
+  return extra;
+}
+function recipeRow(r) {
+  const extra = rowExtras(r);
   const nph = (S.bookPhotos || []).filter((p) => p.recipe_id === r.id).length;
   return `<li data-id="${r.id}"${r.made != null ? ` data-made="${r.made ? 1 : 0}"` : ""}><div class="rn">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}
     ${extra.length ? `<div class="extra">${extra.join(" · ")}</div>` : ""}</div>
     ${whereHTML(r)}
     ${ADMIN ? `<span class="acts">${S.features && S.features.dinnerlog_url && S.bookTitle ? `<a class="log" title="Log this dinner in Dinner Log" aria-label="Log ${esc(r.name)} in Dinner Log" target="_blank" rel="noopener"
         href="${esc(S.features.dinnerlog_url)}/new?source_type=${r.has_detail ? "original" : "cookbook"}&source_title=${encodeURIComponent(S.bookTitle)}&source_detail=${encodeURIComponent(r.page || r.url || "")}&cookbook_book_id=${r.book_id}&cookbook_recipe_id=${r.id}${uidParams(r)}&name=${encodeURIComponent(r.heading && r.name[0] === r.name[0].toLowerCase() ? r.heading + ", " + r.name : r.name)}">🍽</a>` : ""}
+      <button title="Made before" aria-label="Made before: ${esc(r.name)}" aria-expanded="false" class="mb">↺</button>
       <button title="${nph ? `${nph} photo${nph > 1 ? "s" : ""}` : "Add photos"}" aria-label="${nph ? `Photos (${nph})` : "Add photos"}: ${esc(r.name)}" class="pho ${nph ? "on" : ""}"><span aria-hidden="true">📷${nph ? `<span class="n">${nph}</span>` : ""}</span></button>
       ${flagButton(r, "want")}${flagButton(r, "fav")}
       <button title="Edit" aria-label="Edit ${esc(r.name)}" class="edit">✎</button></span>` : ""}</li>`;
+}
+/* ---------- made before: cookings remembered from before Dinner Log, with a rough range for when ---------- */
+// The ↺ button on a recipe row opens a panel under it (one open on the page): the remembered cookings, newest first,
+// each with ✕, and a form (a range, required, and optional half stars) that adds one. Dinner Log dinners aren't listed.
+const MB_WHEN = [["past_year", "Past year"], ["1_2_years", "1–2 yrs"], ["2_5_years", "2–5 yrs"], ["5_10_years", "5–10 yrs"],
+  ["over_10_years", "10+ yrs"], ["unknown", "Don't know"]];
+const halfStars = (s) => `${Math.floor(s) || ""}${s % 1 ? "½" : ""}★`;
+// The routes answer a missing recipe or entry with a plain 404 page, so api() has no message from the server for it.
+const mbApi = (path, opts, gone) => api(path, opts).catch((e) => { if (e.status === 404) e.message = gone; throw e; });
+const MB_GONE = "This recipe has been deleted. Reload the page to see the book as it is now.";
+// The row's made line (and data-made, for the Made filter) from what the server says now.
+function setRowMade(li, r, line) {
+  Object.assign(r, { cooked_count: line.cooked_count, cooked_avg: line.cooked_avg, cooked_last: line.cooked_last,
+    cooked_last_label: line.cooked_last_label, made: line.made });
+  const rn = $(".rn", li), html = rowExtras(r).join(" · ");
+  let ex = $(":scope > .extra", rn);
+  if (!html) { if (ex) ex.remove(); }
+  else if (ex) ex.innerHTML = html;
+  else { ex = document.createElement("div"); ex.className = "extra"; ex.innerHTML = html; rn.append(ex); }
+  if (li.dataset.made != null) li.dataset.made = line.made ? "1" : "0";
+}
+function closeMadeBefore() {
+  const open = $(".mbp");
+  if (!open) return;
+  const btn = $(".mb", open.parentElement);
+  if (btn) btn.setAttribute("aria-expanded", "false");
+  open.remove();
+}
+function bindMadeBefore(li, r) {
+  const btn = $(".mb", li);
+  if (!btn) return;
+  btn.onclick = () => {
+    const mine = $(":scope > .mbp", li);
+    closeMadeBefore();
+    if (!mine) madeBeforePanel(li, r, btn);
+  };
+}
+function madeBeforePanel(li, r, btn) {
+  const p = document.createElement("div");
+  p.className = "mbp";
+  p.setAttribute("role", "group");
+  p.setAttribute("aria-label", "Made before: " + r.name);
+  p.innerHTML = `<div class="mbl" role="list"></div>
+    <div class="mbq small muted">Made it before? When:</div>
+    <div class="mbc">${MB_WHEN.map(([k, label]) => `<button type="button" class="chip" data-when="${k}" aria-pressed="false">${label}</button>`).join("")}</div>
+    <div class="mbr"></div>
+    <div class="mbb"><button type="button" class="mbcancel">Cancel</button><button type="button" class="primary mbsave" disabled>Save</button></div>`;
+  li.append(p);
+  btn.setAttribute("aria-expanded", "true");
+  const base = `recipes/${r.id}/made-before`, save = $(".mbsave", p);
+  let when = null, stars = null, seq = 0;
+  // Each answer carries the whole list; one that arrives after a later request was sent is out of date.
+  const send = (path, opts, gone) => { const n = ++seq; return mbApi(path, opts, gone).then((d) => { if (n === seq) show(d); }); };
+  const drawList = (entries) => {
+    $(".mbl", p).innerHTML = entries.map((e) => `<div class="mbe" role="listitem" data-id="${e.id}">
+      <span>${esc(e.label)}${e.stars != null ? ` · <span class="rating">${halfStars(e.stars)}</span>` : ""}</span>
+      <button type="button" class="mbx" title="Remove" aria-label="Remove">✕</button></div>`).join("");
+    $$(".mbx", p).forEach((x) => x.onclick = () => busy(x, async () => {
+      await send(`${base}/${x.closest(".mbe").dataset.id}`, { method: "DELETE" },
+        "That one is already gone, or the recipe was deleted. Reload the page to see it as it is now.");
+    }));
+  };
+  const show = (d) => { if (p.isConnected) drawList(d.entries); setRowMade(li, r, d.recipe); };
+  // The form: drawn again, empty, after each save (the star slider keeps its value to itself).
+  const drawForm = () => {
+    when = null; stars = null; save.disabled = true;
+    $$(".mbc .chip", p).forEach((c) => { c.classList.remove("on"); c.setAttribute("aria-pressed", "false"); });
+    $(".mbr", p).innerHTML = `<div class="rate">
+      <span class="stars big" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5"
+        aria-valuenow="0" aria-valuetext="${starLabel(null)}"><span class="on" style="width:0%">★★★★★</span>☆☆☆☆☆</span>
+      <span class="ratev small muted">Not rated</span>
+      <button type="button" class="link clear" hidden>Clear</button></div>`;
+    rateWidget($(".rate", p), null, (v) => { stars = v || null; });
+  };
+  $$(".mbc .chip", p).forEach((c) => c.onclick = () => {
+    when = c.dataset.when;
+    $$(".mbc .chip", p).forEach((x) => { x.classList.toggle("on", x === c); x.setAttribute("aria-pressed", x === c); });
+    save.disabled = false;
+  });
+  $(".mbcancel", p).onclick = () => { closeMadeBefore(); btn.focus(); };
+  save.onclick = async () => {
+    await busy(save, async () => {
+      await send(base, { method: "POST", body: { when, stars } }, MB_GONE);
+      drawForm();
+    });
+    save.disabled = !when;   // busy() gives the button back; it stays off until a range is picked again
+  };
+  drawForm();
+  send(base, {}, MB_GONE).catch((e) => { toast(e.message); if (p.isConnected) closeMadeBefore(); });
 }
 /* ---------- digital copy: add a PDF or EPUB to a book, and follow the reading of it ---------- */
 // The server reads the file in the background (a part takes about a minute), so this page sends it, then polls the
@@ -606,7 +700,8 @@ async function bookView(id, focus) {
   }
   const priv = ADMIN ? [
     b.status && b.status !== "owned" ? `<div><strong>${STATUS[b.status]}</strong>${b.status === "out" && b.out_since ? " since " + fmtDay(b.out_since) : ""}${b.loaned_to ? " to " + esc(b.loaned_to) : ""}</div>` : "",
-    b.cooked_count ? `<div>Cooked from ${b.cooked_count}×, last ${lastText(b.cooked_last, b.cooked_last_label)}</div>` : "",
+    // a book cooked from only with "Don't know" dates has a count and no last date
+    b.cooked_count ? `<div>Cooked from ${b.cooked_count}×${b.cooked_last || b.cooked_last_label ? `, last ${lastText(b.cooked_last, b.cooked_last_label)}` : ""}</div>` : "",
     (b.wishes || []).length ? `<div>On ${b.wishes.map((w) => esc(w.person_name) + "'s").join(", ")} wish list</div>` : "",
     b.private_notes ? `<div>${esc(b.private_notes)}</div>` : "",
     b.eyb_status ? `<div>Eat Your Books: ${esc(b.eyb_status.toLowerCase())}${b.recipe_count ? "" : " (export its recipes from EYB to fill the index)"}</div>` : "",
@@ -689,6 +784,7 @@ async function bookView(id, focus) {
   const bindRows = (cur) => $$("#rl li").forEach((li) => {
     const r = cur.recipes.find((x) => x.id === +li.dataset.id);
     bindFlags(li, r);
+    bindMadeBefore(li, r);
     $(".edit", li).onclick = () => cur.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
       : recipeDialog(r, id, () => bookView(id));
     $(".pho", li).onclick = () => photoDialog(r, () => bookView(id));
@@ -783,7 +879,7 @@ function askView() {
   $$(".ask-a[data-turn] li[data-id]").forEach((li) => {
     const t = T[+li.closest(".ask-a").dataset.turn];
     const r = t && (t.items || []).find((i) => i.kind === "recipe" && i.id === +li.dataset.id);
-    if (r) bindFlags(li, r);
+    if (r) { bindFlags(li, r); bindMadeBefore(li, r); }
   });
 }
 
@@ -2012,7 +2108,8 @@ async function moreView() {
 const OPS = { "edit": "Edit", "index import": "Index import", "Eat Your Books import": "Eat Your Books import",
   "ingredient import": "Ingredient import", "ingredient zip import": "Ingredient zip import", "ingredient tag delete": "Ingredient tag removed",
   "links from websites": "Links from websites", "fetch details": "Fetched details", "merge": "Merged garbled duplicates",
-  "JSON import": "JSON import", "digital-import": "Digital cookbook read", "reorder shelves": "Reordered shelves", "undo": "Undo", "MCP": "Claude (MCP)" };
+  "JSON import": "JSON import", "digital-import": "Digital cookbook read", "reorder shelves": "Reordered shelves", "undo": "Undo", "MCP": "Claude (MCP)",
+  "remembered": "Made before" };
 const whenUTC = (at) => { const t = new Date(String(at).replace(" ", "T") + "Z"); return isNaN(t) ? at : t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
 async function changesView(params) {
   const f = { book: params.get("book") || "", actor: params.get("actor") || "" };

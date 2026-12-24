@@ -371,3 +371,15 @@ def test_hashed_assets_are_immutable_and_the_page_revalidates(c):
     assert c.get("/admin").data == page.data
 
 
+
+
+def test_facets_fold_each_name_once(monkeypatch):
+    """Every page asks for the facets. Matching cuisines to tags must not fold each pair for each book: that took a
+    third of a second for 156 books, against a few milliseconds."""
+    calls = []
+    real = A.fold
+    monkeypatch.setattr(A, "fold", lambda s: calls.append(s) or real(s))   # connect() hands this one to SQLite
+    f = A.app.test_client().get("/api/facets").json
+    names = sum(len(f[k]) for k in ("cuisines", "tags", "authors"))
+    assert names > 100 and calls   # the seed catalog
+    assert len(calls) < 5 * names, f"{len(calls)} folds for {names} names"

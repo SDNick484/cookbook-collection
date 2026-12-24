@@ -12,14 +12,19 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-row">
-    <a class="brand" href="#/"><span class="brand-mark" aria-hidden="true">❦</span> Cookbook Collection</a>
-    <span id="ask-slot"></span>
-    <nav id="nav"></nav>
-  </div>
-</header>
-<main id="view" class="wrap"></main>
+<div class="shell">
+  <aside class="rail">
+    <header class="top top-row">
+      <a class="brand" href="#/"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 3.500A1.500 1.500 0 0 1 6.500 2H20v17H7a1 1 0 0 0 0 2h13v1H6.500A2 2 0 0 1 5 20z" opacity=".28"/><path d="M12.500 16c-4-3-4-8 0-11 4 3 4 8 0 11z"/></svg> Cookbook Collection</a>
+      <span id="ask-slot"></span>
+      <button type="button" id="menu-btn" class="icb" popovertarget="nav" aria-label="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg></button>
+      <nav id="nav" class="menu" popover aria-label="Main"></nav>
+    </header>
+    <div id="rail"></div>
+  </aside>
+  <main class="page"><div id="view" class="wrap"></div></main>
+</div>
+<dialog id="askp" aria-labelledby="askh"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="/static/app.js"></script>
 </body>

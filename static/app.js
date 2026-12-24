@@ -128,28 +128,102 @@ async function probeEditor() {
 function applyEditor(p) { S.editor = !!p.editor; S.askPublic = !!(p.editor && p.ask); }
 const currentRoute = () => location.hash.replace(/^#\/?/, "").split("?")[0];
 
+/* ---------- icons, menus ---------- */
+const ICONS = {
+  book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5z"/><path d="M5 18a1.5 1.5 0 0 1 1.5-1.5H19"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>', right: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+  pin: '<path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  cam: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
+  pot: '<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.5 12.5H5M19 12.5h2.5M9 6.5V4M15 6.5V4M12 6.5V3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>', chart: '<path d="M5 20v-7M12 20V4M19 20v-11"/>',
+  dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',
+  chat: '<path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-8.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>',
+  star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.900L3.5 9.700l5.9-.8z"/>',
+  heart: '<path d="M12 20S3.5 14.8 3.5 9A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.5 2C20.5 14.8 12 20 12 20z"/>',
+  undo: '<path d="M4 9h10a5.5 5.5 0 0 1 0 11H8"/><path d="M8 4.5 3.5 9 8 13.5"/>',
+  log: '<path d="M6 3v7a2.5 2.5 0 0 0 5 0V3M8.5 12.5V21M17.5 21v-7H15V7c0-2.5 1.2-4 2.5-4z"/>',
+  pen: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/>', clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
+  shuf: '<path d="M3.5 7H7l10 10h3.5M3.5 17H7l2.5-2.5M14.5 9.5 17 7h3.5M18 4.5 20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
+  gift: '<path d="M4 9h16v4H4zM5.5 13v7h13v-7M12 9v11M12 9C9 9 7.5 7.5 8 6s3.5-1 4 3c.5-4 3.5-4.5 4-3s-1 3-4 3z"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const phone = () => matchMedia("(max-width: 767.98px)").matches;   // the breakpoint in style.css
+// A "…" button and its menu: <button data-menu> followed by <div class="menu" popover>. The browser opens and closes
+// it (Escape, a tap outside, focus back to the button); here it only gets its place. On a phone the CSS makes it a sheet.
+const menuButton = (label, cls = "", id = "") => `<button type="button" class="more ${cls}"${id ? ` id="${id}"` : ""} data-menu title="More" aria-label="${esc(label)}">${ic("dots")}</button>`;
+const bindMenus = (root) => $$("[data-menu]", root).forEach((b) => { b.popoverTargetElement = b.nextElementSibling; });
+const closeMenus = () => $$(".menu:popover-open").forEach((m) => m.hidePopover());
+document.addEventListener("beforetoggle", (e) => {
+  const m = e.target;
+  if (e.newState !== "open" || !m.matches(".menu")) return;
+  const r = (m.id === "nav" ? $("#menu-btn") : m.previousElementSibling).getBoundingClientRect(), up = r.bottom > innerHeight * .6;
+  m.style.setProperty("--right", `${Math.max(8, document.documentElement.clientWidth - r.right)}px`);
+  m.style.setProperty("--top", up ? "auto" : `${r.bottom + 6}px`);
+  m.style.setProperty("--bottom", up ? `${innerHeight - r.top + 6}px` : "auto");
+}, true);
+// A pick closes the menu before it acts, so a dialog it opens gives focus back to the "…" button.
+document.addEventListener("click", (e) => { if (e.target.closest(".menu:popover-open :is(a, button)")) closeMenus(); }, true);
+
 /* ---------- nav / router ---------- */
+const NAV_ICONS = { Catalog: "book", Photos: "cam", Cook: "pot", Add: "plus", Wanted: "tag", Stats: "chart", More: "dots", Edit: "pen", "Sign in": "key" };
 function renderNav(route) {
   const items = ADMIN
     ? [["#/", "Catalog"], ["#/photos", "Photos"], ["#/cook", "Cook"], ["#/add", "Add"], ["#/wanted", "Wanted"], ["#/stats", "Stats"], ["#/more", "More"]]
     : [["#/", "Catalog"], ["#/photos", "Photos"]].concat(S.editor ? [["/admin#/", "Edit"]] : [["/admin#/", "Sign in"]]);
-  $("#nav").innerHTML = items.map(([h, t]) =>
-    `<a href="${h}" class="${(h === "#/" ? route === "" : h.startsWith("#/") && route.startsWith(h.slice(2))) ? "on" : ""}">${t}</a>`).join("");
+  $("#nav").innerHTML = items.map(([h, t]) => {
+    const on = h === "#/" ? route === "" || route.startsWith("book/") : h.startsWith("#/") && route.startsWith(h.slice(2));
+    return `<a href="${h}" class="${on ? "on" : ""}"${on ? ' aria-current="page"' : ""}>${ic(NAV_ICONS[t])}${t}</a>`;
+  }).join("");
   if (!ADMIN) $$("#nav a[href^='/admin']").forEach((a) => a.onclick = () => {   // coming back signed in: ask again
     try { sessionStorage.removeItem(EDITOR_KEY); } catch { /* ignore */ }
   });
   const slot = $("#ask-slot");
   const ask = ADMIN ? S.features && S.features.ask : S.askPublic;
-  if (slot) slot.innerHTML = ask   // on the public view this is a plain link into the editor, where Ask lives
-    ? `<a id="ask-top" href="${ADMIN ? "#/ask" : "/admin#/ask"}" class="${ADMIN && route === "ask" ? "on" : ""}" title="Ask about your cookbooks">${CHAT_ICON}Ask</a>` : "";
+  slot.innerHTML = ask   // on the public view this is a plain link into the editor, where Ask lives
+    ? `<a id="ask-top" href="${ADMIN ? "#/ask" : "/admin#/ask"}" class="${$("#askp").open ? "on" : ""}" title="Ask about your cookbooks">${ic("chat")}Ask</a>` : "";
+  if (ask && ADMIN) $("#ask-top").onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openAsk(); };
 }
-const PIN_ICON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>`;
-const CHAT_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-8.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/></svg>`;
+
+/* ---------- the rail: what do you have? ---------- */
+// The facets and the ingredient list, each fetched once and shared by the rail and the views (saves set S.facets to null).
+const once = (key, get) => S[key] ? Promise.resolve(S[key]) : (once[key] ||= get().then((v) => (S[key] = v)).finally(() => { once[key] = null; }));
+const loadFacets = () => once("facets", () => api("facets"));
+const loadIngredients = () => once("ingredients", () => api("ingredients").then((r) => r.ingredients.filter((i) => i.n && !i.hint), () => []));
+const ingButtons = () => S.ingredients.map((i) =>
+  `<button type="button" class="ing ${i.name === S.ingredient ? "on" : ""}" data-ing="${esc(i.name)}" aria-pressed="${i.name === S.ingredient}">${esc(i.name)} <span>${i.n.toLocaleString()}</span></button>`).join("");
+const footText = () => `${S.facets.stats.books} cookbooks · ${S.facets.stats.recipes.toLocaleString()} recipes indexed`;
+// Beside every page but Cook (which puts its own form here) and the recipe page (which has no rail).
+async function renderRail(screen) {
+  const el = $("#rail");
+  if (screen !== "page") { el.innerHTML = ""; return; }
+  try { await Promise.all([loadFacets(), loadIngredients()]); } catch { return; }   // the page itself says what went wrong
+  if (!document.body.classList.contains("s-page")) return;
+  el.innerHTML = `${S.ingredients.length ? `<h2 class="gt">What do you have?</h2><div class="inglist" role="group" aria-label="Recipes by ingredient">${ingButtons()}</div>` : ""}<p class="foot">${footText()}</p>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".ing[data-ing]");
+  if (!b) return;
+  if ($("#pills")) { S.ingredient = S.ingredient === b.dataset.ing ? "" : b.dataset.ing; S.reload(); window.scrollTo(0, 0); return; }
+  Object.assign(S, { q: "", cuisine: "", tag: "", location_id: "", digital: "", ingredient: b.dataset.ing });   // from another page: a new search
+  location.hash = "#/";
+});
+// Every book in the collection by id, for the cover and shelf beside a group of recipes.
+const loadBooks = () => S.books ? Promise.resolve(S.books) : api("books").then((r) => (S.books = new Map(r.books.map((b) => [b.id, b]))), () => new Map());
 async function route() {
   const hash = location.hash.replace(/^#\/?/, "");
   const cut = hash.indexOf("?");   // everything after the first "?", so an unencoded ?return=…?x=1 stays whole
   const path = cut < 0 ? hash : hash.slice(0, cut), qs = cut < 0 ? "" : hash.slice(cut + 1);
-  renderNav(path);
+  const screen = path === "cook" ? "cook" : /^recipe\/[0-9a-f]{32}$/.test(path) ? "recipe" : "page";
+  if (path === "" || path === "cook") S.from = path;   // where a book's back link goes
+  document.body.className = "s-" + screen;
+  closeMenus();
+  if ($("#askp").open && path !== "ask" && phone()) $("#askp").close();
+  renderNav(path); renderRail(screen);
+  if (!S.facets) S.books = null;   // something was saved: fetch the books again too
   S.refocus = null;
   if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }   // a recipe page's "keep screen on"
   const m = path.match(/^book\/(\d+)(?:\/(edit|index))?$/);
@@ -174,7 +248,10 @@ async function route() {
     if (path === "review" && ADMIN) return await reviewView();
     if (path === "more" && ADMIN) return await moreView();
     if (path === "wanted" && ADMIN) return await wantedView();
-    if (path === "ask" && ADMIN) return askView();
+    if (path === "ask" && ADMIN) {   // Ask is a panel beside the page: its address opens it over the catalog
+      history.replaceState(null, "", "#/"); renderNav("");
+      openAsk(); return await homeView();
+    }
     if (path === "cook" && ADMIN) return await cookView();
     if (path === "stats" && ADMIN) return await statsView();
     if (path === "eyb" && ADMIN) return await eybView();
@@ -212,139 +289,153 @@ async function uidView(bookUid, recipeUid) {
 }
 
 /* ---------- home ---------- */
+const hasPages = (rs) => rs.some((r) => r.page || r.url || r.has_detail);
+const NO_PAGES = "No page numbers here. Look recipes up by name in the book's index.";
+const pageOrder = (rs) => [...rs].sort((a, b) => (a.page == null) - (b.page == null) || (parseInt(a.page, 10) || 0) - (parseInt(b.page, 10) || 0));
+const count = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
+const locHTML = (b) => b.location_path ? `<div class="loc" title="${esc(b.location_path)}">${ic("pin")}<span>${esc(b.location_path)}</span></div>` : "";
+// Off the shelf (editors only: the server sends the status to nobody else).
+const awayHTML = (b) => ADMIN && (b.status === "out" || b.status === "loaned")
+  ? `<span class="away">${b.status === "out" ? "Off the shelf" : `Loaned${b.loaned_to ? " to " + esc(b.loaned_to) : " out"}`}</span>` : "";
+const bookOf = (g) => (S.books && S.books.get(g.id)) || { id: g.id, title: g.title, authors: [] };
+const bookHead = (b) => `${coverHTML(b)}<div><h3>${esc(b.title)}</h3>${locHTML(b)}${awayHTML(b)}</div>`;
+// Recipes in the server's order, put together by book: its cover and shelf beside the pages.
+function groupsHTML(recipes, row, cls = "") {
+  const groups = [];
+  for (const r of recipes) {
+    let g = groups[groups.length - 1];
+    if (!g || g.id !== r.book_id) groups.push(g = { id: r.book_id, title: r.book_title, rows: [] });
+    g.rows.push(r);
+  }
+  return `<div class="idx ${cls}">${groups.map((g) => `<section class="grp"><a class="bkc" href="#/book/${g.id}">${bookHead(bookOf(g))}</a>${rowsHTML(g.rows, row)}</section>`).join("")}</div>`;
+}
+const rowsHTML = (rows, row, tail = "") => `<div class="rows"><ul class="rlist${hasPages(rows) ? "" : " nopg"}">${pageOrder(rows).map(row).join("")}</ul>${hasPages(rows) ? "" : `<p class="quiet">${NO_PAGES}</p>`}${tail}</div>`;
+// A search result: the whole row opens the recipe, or its book at that recipe.
+const resultRow = (r) => `<li class="go"><div class="rn"><a class="cov" href="${r.has_detail ? `#/recipe/${esc(r.uid)}` : `#/book/${r.book_id}?recipe=${r.id}`}">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</a></div>
+  ${whereHTML(r)}</li>`;
+const bookCard = (b) => {
+  const line = [digitalBadge(b), ADMIN && b.rating != null ? `<span class="rated" title="${starLabel(b.rating)}">${ic("star")}${num(b.rating)}</span>` : "", progressHTML(b)].join("");
+  return `<a class="card" href="#/book/${b.id}"><div class="stage">${coverHTML(b)}${awayHTML(b)}</div>
+    <div class="ttl">${esc(b.title)}</div><div class="by">${esc(byline(b))}</div>${locHTML(b)}${line ? `<div class="ed">${line}</div>` : ""}</a>`;
+};
+const SORTS = [["author", "By author"], ["title", "By title"], ["added", "Recently added"]].concat(ADMIN ? [["cooked", "Most cooked"], ["rating", "Top rated"]] : []);
 async function homeView() {
-  if (!S.facets) S.facets = await api("facets");
-  if (!S.ingredients) { try { S.ingredients = (await api("ingredients")).ingredients.filter((i) => i.n && !i.hint); } catch { S.ingredients = []; } }
-  const f = S.facets;
+  const [f] = await Promise.all([loadFacets(), loadIngredients()]);
   // Only shelves that hold books: the editor's list also has empty ones (for the picker), and a filter for those is a dead end.
   const shelves = (f.locations || []).filter((l) => l.n > 0);
   if (S.location_id && !shelves.some((l) => String(l.id) === String(S.location_id))) S.location_id = "";   // a stale link or bookmark
-  const opt = (arr, cur, label) => `<option value="">${label}</option>` +
-    arr.map((x) => `<option value="${esc(x.name)}" ${x.name === cur ? "selected" : ""}>${esc(x.name)} (${x.n})</option>`).join("");
-  view.innerHTML = `
-    <div class="controls${shelves.length ? " four" : ""}">
-      <label class="search"><input id="q" type="search" placeholder="Search books, authors, recipes…" value="${esc(S.q)}" autocomplete="off" aria-label="Search"></label>
-      <select id="cuisine" aria-label="Cuisine">${opt(f.cuisines, S.cuisine, "Cuisine")}</select>
-      <select id="tag" aria-label="Tag">${opt(f.tags, S.tag, "Tag")}</select>
-      ${shelves.length ? `<select id="location_id" aria-label="Location"><option value="">Location</option>${shelves.map((l) =>
-        `<option value="${l.id}" ${String(l.id) === String(S.location_id) ? "selected" : ""}>${"\u00a0\u00a0".repeat(l.depth)}${esc(l.name)} (${l.n})</option>`).join("")}</select>` : ""}
-      ${ADMIN ? `<select id="digital" aria-label="Digital copy"><option value="">Digital copy</option><option value="any" ${S.digital === "any" ? "selected" : ""}>Any digital copy</option>${Object.entries(DIGITAL).map(([k, t]) =>
-        `<option value="${k}" ${k === S.digital ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
-      <select id="sort" aria-label="Sort">
-        <option value="author">By author</option><option value="title">By title</option><option value="added">Recently added</option>
-        ${ADMIN ? `<option value="cooked">Most cooked</option><option value="rating">Top rated</option>` : ""}
-      </select>
-    </div>
-    ${S.ingredients.length ? `<div class="ingchips" role="group" aria-label="Recipes by ingredient">${S.ingredients.map((i) =>
-      `<button class="ing ${i.name === S.ingredient ? "on" : ""}" data-ing="${esc(i.name)}" aria-pressed="${i.name === S.ingredient}">${esc(i.name)} <span>${i.n.toLocaleString()}</span></button>`).join("")}</div>` : ""}
-    <div class="summary" id="summary"></div>
+  view.innerHTML = `<h1 class="vh">Catalog</h1>
+    <div class="strip"><label class="search big">${ic("search")}<input id="q" type="search" enterkeyhint="search" placeholder="Search books, authors, recipes…" value="${esc(S.q)}" autocomplete="off" aria-label="Search"></label></div>
+    <div class="ingchips" role="group" aria-label="Recipes by ingredient">${ingButtons()}</div>
+    <div class="pills" id="pills" role="group" aria-label="Filters"></div>
+    <p class="summary" id="summary" role="status"></p>
     <div id="recipes"></div>
     <div class="grid" id="grid"></div>
-    <footer class="foot">${f.stats.books} cookbooks · ${f.stats.recipes.toLocaleString()} recipes indexed</footer>`;
-  $("#sort").value = S.sort;
+    <footer class="foot">${footText()}</footer>`;
+  // The filters: each pill is a real <select> lying over its own label, with an × once it is set.
+  const drawPills = () => {
+    const had = document.activeElement && document.activeElement.closest("#pills") ? document.activeElement.id : "";
+    const clear = (k, label) => `<button type="button" class="clr" data-clear="${k}" aria-label="Remove filter: ${esc(label)}">${ic("x")}</button>`;
+    const set = (k, label, v, aria = v) => S[k] ? `<span class="fp"><span class="lb">${label}<span class="v">${esc(v)}</span></span>${clear(k, aria)}</span>` : "";
+    const pick = (k, label, opts) => {   // opts: [value, text in the list, text on the pill]
+      const cur = opts.find((o) => String(o[0]) === String(S[k]));
+      return `<span class="fp"><label class="lb">${label}${cur ? `<span class="v">${esc(cur[2])}</span>` : ic("down")}<select id="${k}" aria-label="${label}"><option value="">${label}: any</option>${opts.map((o) =>
+        `<option value="${esc(o[0])}" ${o === cur ? "selected" : ""}>${esc(o[1])}</option>`).join("")}</select></label>${cur ? clear(k, cur[2]) : ""}</span>`;
+    };
+    const named = (arr) => arr.map((x) => [x.name, `${x.name} (${x.n})`, x.name]);
+    const sort = SORTS.find((x) => x[0] === S.sort) || SORTS[0], uses = S.ingredient.toLowerCase();
+    $("#pills").innerHTML = set("ingredient", "Uses", uses, "uses " + uses) + set("author", "Author", S.author) + set("publisher", "Publisher", S.publisher)
+      + pick("cuisine", "Cuisine", named(f.cuisines)) + pick("tag", "Tag", named(f.tags))
+      + (shelves.length ? pick("location_id", "Location", shelves.map((l) => [l.id, "\u00a0\u00a0".repeat(l.depth) + `${l.name} (${l.n})`, l.name])) : "")
+      + (ADMIN ? pick("digital", "Digital copy", [["any", "Any digital copy", "Any"], ...Object.entries(DIGITAL).map(([k, t]) => [k, t, t])]) : "")
+      + `<span class="fp srt"><label class="lb"><span class="v">${sort[1]}</span>${ic("down")}<select id="sort" aria-label="Sort">${SORTS.map(([k, t]) => `<option value="${k}" ${k === sort[0] ? "selected" : ""}>${t}</option>`).join("")}</select></label></span>`;
+    $$("#pills select").forEach((el) => el.onchange = () => { S[el.id] = el.value; load(); });
+    $$("#pills [data-clear]").forEach((b) => b.onclick = () => {
+      S[b.dataset.clear] = "";
+      if (location.hash.includes("?")) history.replaceState(null, "", "#/");
+      load(); $("#q").focus();
+    });
+    if (had && $("#" + had)) $("#" + had).focus();
+  };
   let loadSeq = 0;
   const load = async () => {
     const seq = ++loadSeq;
+    drawPills();
+    $$(".ing").forEach((x) => { const on = x.dataset.ing === S.ingredient; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
     const p = new URLSearchParams();
-    for (const k of ["q", "cuisine", "tag", "author", "publisher", "location_id", "sort"]) if (S[k]) p.set(k, S[k]);
+    for (const k of ["q", "cuisine", "tag", "author", "publisher", "location_id", "ingredient"]) if (S[k]) p.set(k, S[k]);
     if (ADMIN && S.digital) p.set("digital", S.digital);
-    if (S.ingredient) p.set("ingredient", S.ingredient);
+    const all = ![...p].length;   // no filter: this answer is the whole collection
+    p.set("sort", S.sort);
     const rp = new URLSearchParams({ limit: 60 });
     for (const k of ["q", "cuisine", "tag", "publisher", "location_id", "ingredient"]) if (S[k]) rp.set(k, S[k]);
     const wantRecipes = S.q.trim().length >= 2 || S.ingredient;
     // With an ingredient picked, start from the books that have it and how many recipes each; open one to list them.
-    const byBook = !!S.ingredient;
-    const [bk, rc] = await Promise.all([
+    const byBook = !!S.ingredient, none = { recipes: [], books: [], count: 0 };
+    const [bk, per, rc] = await Promise.all([
       api("books?" + p),
-      byBook ? api("recipes/books?" + rp) : wantRecipes ? api("recipes?" + rp) : Promise.resolve({ recipes: [], count: 0 }),
+      wantRecipes ? api("recipes/books?" + rp) : none,
+      wantRecipes && !byBook ? api("recipes?" + rp) : none,
+      wantRecipes ? loadBooks() : null,
     ]);
     if (seq !== loadSeq || !$("#summary")) return;
-    const chips = [];
-    if (S.author) chips.push(`<button class="chip x" data-clear="author" aria-label="Remove filter: ${esc(S.author)}">${esc(S.author)}</button>`);
-    if (S.publisher) chips.push(`<button class="chip x" data-clear="publisher" aria-label="Remove filter: ${esc(S.publisher)}">${esc(S.publisher)}</button>`);
-    if (S.cuisine) chips.push(`<button class="chip x" data-clear="cuisine" aria-label="Remove filter: ${esc(S.cuisine)}">${esc(S.cuisine)}</button>`);
-    if (S.tag) chips.push(`<button class="chip x" data-clear="tag" aria-label="Remove filter: ${esc(S.tag)}">${esc(S.tag)}</button>`);
-    const shelf = S.location_id && shelves.find((l) => String(l.id) === String(S.location_id));
-    if (shelf) chips.push(`<button class="chip x" data-clear="location_id" aria-label="Remove filter: ${esc(shelf.path)}">${esc(shelf.path)}</button>`);
-    if (ADMIN && S.digital) chips.push(`<button class="chip x" data-clear="digital" aria-label="Remove filter: ${esc(S.digital === "any" ? "any digital copy" : DIGITAL[S.digital] || S.digital)}">${esc(S.digital === "any" ? "Digital copy" : DIGITAL[S.digital] || S.digital)}</button>`);
-    if (S.ingredient) chips.push(`<button class="chip x" data-clear="ingredient" aria-label="Remove filter: uses ${esc(S.ingredient.toLowerCase())}">Uses ${esc(S.ingredient.toLowerCase())}</button>`);
-    const nb = bk.books.length === bk.total ? `${bk.total} books` : bk.books.length ? `${bk.books.length} of ${bk.total} books` : "No matching books";
-    $("#summary").innerHTML = `<span>${rc.count ? `${rc.count.toLocaleString()} recipe${rc.count > 1 ? "s" : ""} · ` : ""}${nb}</span>${chips.join("")}`;
-    $$("[data-clear]").forEach((b) => b.onclick = () => {
-      S[b.dataset.clear] = "";
-      if (location.hash.includes("?")) history.replaceState(null, "", "#/");
-      homeView();
-    });
-    const recipeLine = (r) => `<li><div class="rn"><a href="${r.has_detail ? `#/recipe/${esc(r.uid)}` : `#/book/${r.book_id}`}">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</a></div>
-        ${whereHTML(r)}</li>`;
+    if (all) S.books = new Map(bk.books.map((b) => [b.id, b]));
+    const total = byBook ? per.count : rc.count;
+    const nb = bk.books.length === bk.total ? count(bk.total, "book") : bk.books.length ? `${bk.books.length} of ${count(bk.total, "book")}` : "";
+    $("#summary").textContent = total ? `${count(total, "recipe")} in ${count(per.books.length, "book")}` : nb || "No matches";
+    const box = $("#recipes");
     if (byBook) {
       const ing = esc(S.ingredient.toLowerCase());
-      $("#recipes").innerHTML = rc.count ? `
-        <div class="section-h"><h2>Recipes using ${ing}</h2><span class="muted small">${rc.count.toLocaleString()} in ${rc.books.length} book${rc.books.length > 1 ? "s" : ""}</span></div>
-        <div class="bookrecs">${rc.books.map((b) => `<details data-id="${b.id}"><summary><span class="t">${esc(b.title)}</span>
-          <span class="n">${b.n.toLocaleString()} recipe${b.n > 1 ? "s" : ""}</span></summary><ul class="rlist"></ul></details>`).join("")}</div>
-        ${bk.books.length ? `<div class="section-h"><h2>Books</h2></div>` : ""}` : `<div class="empty">No ${ing} recipes match.</div>`;
-      $$(".bookrecs details").forEach((d) => d.addEventListener("toggle", async () => {
-        if (!d.open || d.dataset.loaded) return;
-        d.dataset.loaded = "1";
-        const q = new URLSearchParams(rp); q.set("book", d.dataset.id); q.set("limit", 500);
-        const ul = $("ul", d);
-        ul.innerHTML = `<li class="muted small">Loading…</li>`;
-        try {
-          const { recipes } = await api("recipes?" + q);
-          ul.innerHTML = recipes.map(recipeLine).join("") + `<li class="open"><a href="#/book/${d.dataset.id}">Open the book →</a></li>`;
-        } catch (err) { ul.innerHTML = ""; delete d.dataset.loaded; toast(err.message); }
-      }));
+      box.innerHTML = total ? `<h2 class="vh">Recipes using ${ing}</h2>
+        <div class="idx bookrecs">${per.books.map((b) => `<details class="grp" data-id="${b.id}"><summary class="bkc">${bookHead(bookOf(b))}<span class="n">${count(b.n, "recipe")}</span>${ic("down", "chev")}</summary></details>`).join("")}</div>`
+        : `<div class="empty">${ic("search")}No ${ing} recipes match.</div>`;
+      $$(".bookrecs details").forEach((d, i) => {
+        d.addEventListener("toggle", async () => {
+          if (!d.open || d.dataset.loaded) return;
+          d.dataset.loaded = "1";
+          const q = new URLSearchParams(rp); q.set("book", d.dataset.id); q.set("limit", 500);
+          try {
+            const { recipes } = await api("recipes?" + q);
+            d.insertAdjacentHTML("beforeend", rowsHTML(recipes, resultRow, `<a class="btn open" href="#/book/${d.dataset.id}">Open the book ${ic("right")}</a>`));
+          } catch (err) { delete d.dataset.loaded; toast(err.message); }
+        });
+        d.open = !i;
+      });
     } else {
-      // Search results come back ordered by book, so group them under a heading per cookbook (carried across "Show more").
-      let lastBook = null;
-      const row = (r) => {
-        const head = r.book_id !== lastBook ? `<li class="grp"><a href="#/book/${r.book_id}">${esc(r.book_title)}</a></li>` : "";
-        lastBook = r.book_id;
-        return head + recipeLine(r);
+      const found = [...rc.recipes];
+      const draw = () => {
+        const left = found.length < total;
+        box.innerHTML = `<h2 class="vh">Recipes</h2>${groupsHTML(found, resultRow)}
+          ${left ? `<div class="morebar"><span class="muted" id="rcount">Showing ${found.length.toLocaleString()} of ${total.toLocaleString()}</span><button type="button" id="more">Show more</button></div>` : ""}`;
+        if (left) $("#more").onclick = () => busy($("#more"), async () => {
+          rp.set("offset", found.length); rp.set("limit", 200);
+          const next = (await api("recipes?" + rp)).recipes;
+          if (seq !== loadSeq || !next.length) return;
+          found.push(...next); draw();
+        });
       };
-      $("#recipes").innerHTML = rc.count ? `
-        <div class="section-h"><h2>Recipes</h2><span class="muted small" id="rcount">${rc.count > rc.recipes.length ? `${rc.recipes.length} of ${rc.count.toLocaleString()}` : rc.count.toLocaleString()}</span></div>
-        <ul class="rlist" id="rl">${rc.recipes.map(row).join("")}</ul>
-        ${rc.count > rc.recipes.length ? `<div class="actions"><button id="more">Show more</button></div>` : ""}
-        ${bk.books.length ? `<div class="section-h"><h2>Books</h2></div>` : ""}` : "";
-      let shown = rc.recipes.length;
-      if ($("#more")) $("#more").onclick = async () => {
-        rp.set("offset", shown); rp.set("limit", 200);
-        const more = await api("recipes?" + rp);
-        $("#rl").insertAdjacentHTML("beforeend", more.recipes.map(row).join(""));
-        shown += more.recipes.length;
-        $("#rcount").textContent = `${shown.toLocaleString()} of ${rc.count.toLocaleString()}`;
-        if (shown >= rc.count || !more.recipes.length) $("#more").remove();
-      };
+      if (total) draw(); else box.innerHTML = "";
     }
-    $("#grid").innerHTML = bk.books.length ? bk.books.map((b) => `
-      <a class="card" href="#/book/${b.id}">${coverHTML(b)}
-        <div class="meta"><div class="ttl">${esc(b.title)}</div><div class="by">${esc(byline(b))}</div>
-        ${b.location_path ? `<div class="loc" title="${esc(b.location_path)}">${PIN_ICON}<span>${esc(b.location_path)}</span></div>` : ""}
-        ${digitalBadge(b)}${ADMIN && b.rating != null ? starsHTML(b.rating) : ""}${progressHTML(b)}</div></a>`).join("")
-      : (rc.count ? "" : `<div class="empty">Nothing matches.${ADMIN && S.features && S.features.ask && S.q ? ` <a id="ask-instead" href="#/ask">Ask instead →</a>` : ""}</div>`);
+    if (total && bk.books.length) box.insertAdjacentHTML("beforeend", `<div class="section-h"><h2>Books <span class="muted small">${bk.books.length}</span></h2></div>`);
+    $("#grid").innerHTML = bk.books.length ? bk.books.map(bookCard).join("")
+      : (total || byBook ? "" : `<div class="empty">${ic("search")}Nothing matches.${ADMIN && S.features && S.features.ask && S.q ? ` <a id="ask-instead" class="btn primary" href="#/ask">Ask instead</a>` : ""}</div>`);
     // A keyword search is a new topic: start a fresh thread, unless a question is still being answered.
-    if ($("#ask-instead")) $("#ask-instead").onclick = () => {
+    if ($("#ask-instead")) $("#ask-instead").onclick = (e) => {
+      e.preventDefault();
       if (!S.askBusy) { S.askThread = []; S.askLeft = ASK_MAX; S.askErr = ""; }
-      S.askDraft = S.q;
+      S.askDraft = S.q; openAsk();
     };
   };
-  $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; load(); }, 220));
-  for (const k of ["cuisine", "tag", "sort", "location_id", "digital"]) if ($("#" + k)) $("#" + k).onchange = (e) => { S[k] = e.target.value; load(); };
-  $$(".ing").forEach((b) => b.onclick = () => {
-    S.ingredient = S.ingredient === b.dataset.ing ? "" : b.dataset.ing;
-    $$(".ing").forEach((x) => { x.classList.toggle("on", x.dataset.ing === S.ingredient); x.setAttribute("aria-pressed", x.dataset.ing === S.ingredient); });
-    load();
-  });
+  S.reload = () => load().catch((e) => toast(e.message));
+  $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; if ($("#pills")) S.reload(); }, 220));
   await load();
-  if (!S.q && !/Mobi|Android/.test(navigator.userAgent)) $("#q").focus();
+  if (!S.q && !$("#askp").open && !/Mobi|Android/.test(navigator.userAgent)) $("#q").focus();
 }
 
 /* ---------- book ---------- */
 // books.digital: the file we hold a copy of (editors only: the server sends it to nobody else).
 const DIGITAL = { pdf: "PDF", epub: "EPUB", kindle: "Kindle" };
-const digitalBadge = (b) => ADMIN && DIGITAL[b.digital] ? `<div class="dig-row"><span class="dig" title="We have a digital copy: ${DIGITAL[b.digital]}">${DIGITAL[b.digital]}</span></div>` : "";
+const digitalBadge = (b) => ADMIN && DIGITAL[b.digital] ? `<span class="dig" title="We have a digital copy: ${DIGITAL[b.digital]}">${DIGITAL[b.digital]}</span>` : "";
 const STATUS = { owned: "On the shelf", out: "Off the shelf", loaned: "Loaned out", gone: "No longer owned", wanted: "Want to buy" };
 const fmtDay = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
 // A last-cooked date for the screen: the range ("2–5 yrs ago") when the latest cooking is a remembered one (the server sends
@@ -384,33 +475,34 @@ function rateWidget(el, value, save) {
   };
   $(".clear", el).onclick = () => set(null);
 }
-// "made 12 of 140" with a thin bar. Editors only: the server sends made_count to nobody else, and only for cookbooks.
+// "12 made". Editors only: the server sends made_count to nobody else, and only for cookbooks. No total beside it, on purpose.
 const progressHTML = (b) => ADMIN && b.made_count != null && b.recipe_count
-  ? `<div class="prog" title="${b.made_count} of ${b.recipe_count} recipes made"><span class="bar"><span style="width:${Math.round((b.made_count / b.recipe_count) * 100)}%"></span></span>
-    <span class="pt">made ${b.made_count} of ${b.recipe_count}</span></div>` : "";
+  ? `<span class="prog"><span class="pt">${b.made_count} made</span></span>` : "";
 // Where to find a recipe: the page in the book, or a link for one saved from a website.
 const whereHTML = (r) => r.url ? `<a class="pg web" href="${esc(r.url)}" target="_blank" rel="noopener" title="Open the recipe on ${esc(r.book_title || S.bookTitle || "the site")}">Open ↗</a>`
-  : r.has_detail ? `<a class="pg web" href="#/recipe/${esc(r.uid)}">Recipe →</a>`   // a house recipe: its own page
-  : `<span class="pg">${r.page ? "p. " + esc(r.page) : ""}</span>`;
+  : r.has_detail ? `<a class="pg house" href="#/recipe/${esc(r.uid)}">Recipe →</a>`   // a house recipe: its own page
+  : `<span class="pg${r.page ? "" : " none"}">${r.page ? "p. " + esc(r.page) : ""}</span>`;
 // Stable uids for Dinner Log to store beside the ids (ids are reused after a delete; uids never are).
 const uidParams = (r) => [["cookbook_book_uid", r.book_uid || S.bookUid], ["cookbook_recipe_uid", r.uid]]
   .filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join("");
-// The two flags on a recipe row, each saved on its own: ★ want to try (a to-cook list) and ♥ favorite (a dish we
-// trust). [field, on, off, label]
-const FLAGS = { want: ["want_to_try", "★", "☆", "Want to try"], fav: ["favorite", "♥", "♡", "Favorite"] };
+// The two flags on a recipe, each saved on its own: want to try (a star, a to-cook list) and favorite (a heart, a dish we
+// trust). They are buttons on the row (class want, fav) and lines in its menu (data-flag), always in step. [field, icon, label]
+const FLAGS = { want: ["want_to_try", "star", "Want to try"], fav: ["favorite", "heart", "Favorite"] };
 const flagButton = (r, cls) => {
-  const [k, on, off, label] = FLAGS[cls];
-  return `<button title="${label}" aria-label="${label}: ${esc(r.name)}" aria-pressed="${!!r[k]}" class="${cls} ${r[k] ? "on" : ""}">${r[k] ? on : off}</button>`;
+  const [k, icon, label] = FLAGS[cls];
+  return `<button type="button" title="${label}" aria-label="${label}: ${esc(r.name)}" aria-pressed="${!!r[k]}" class="flag ${cls} ${r[k] ? "on" : ""}" data-flag="${cls}">${ic(icon)}</button>`;
+};
+const flagItem = (r, cls) => {
+  const [k, icon, label] = FLAGS[cls];
+  return `<button type="button" aria-pressed="${!!r[k]}" class="flag ${r[k] ? "on" : ""}" data-flag="${cls}">${ic(icon)}${label}</button>`;
 };
 function bindFlags(li, r) {
-  for (const [cls, [k, on, off]] of Object.entries(FLAGS)) {
-    const b = $("." + cls, li);
-    if (b) b.onclick = () => busy(b, async () => {
-      await api("recipes/" + r.id, { method: "PUT", body: { [k]: !r[k] } });
-      r[k] = !r[k];
-      b.classList.toggle("on", !!r[k]); b.textContent = r[k] ? on : off; b.setAttribute("aria-pressed", !!r[k]);
-    });
-  }
+  $$("[data-flag]", li).forEach((b) => b.onclick = () => busy(b, async () => {
+    const k = FLAGS[b.dataset.flag][0];
+    await api("recipes/" + r.id, { method: "PUT", body: { [k]: !r[k] } });
+    r[k] = !r[k];
+    $$(`[data-flag="${b.dataset.flag}"]`, li).forEach((x) => { x.classList.toggle("on", !!r[k]); x.setAttribute("aria-pressed", !!r[k]); });
+  }));
 }
 // A row's second line. Cookings (Dinner Log dinners and remembered ones): editors see "made 3× · last Oct 12 · 8/10"
 // (average rating); the public view gets only the count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
@@ -428,15 +520,16 @@ function recipeRow(r) {
   return `<li data-id="${r.id}"${r.made != null ? ` data-made="${r.made ? 1 : 0}"` : ""}><div class="rn">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}
     ${extra.length ? `<div class="extra">${extra.join(" · ")}</div>` : ""}</div>
     ${whereHTML(r)}
-    ${ADMIN ? `<span class="acts">${S.features && S.features.dinnerlog_url && S.bookTitle ? `<a class="log" title="Log this dinner in Dinner Log" aria-label="Log ${esc(r.name)} in Dinner Log" target="_blank" rel="noopener"
-        href="${esc(S.features.dinnerlog_url)}/new?source_type=${r.has_detail ? "original" : "cookbook"}&source_title=${encodeURIComponent(S.bookTitle)}&source_detail=${encodeURIComponent(r.page || r.url || "")}&cookbook_book_id=${r.book_id}&cookbook_recipe_id=${r.id}${uidParams(r)}&name=${encodeURIComponent(r.heading && r.name[0] === r.name[0].toLowerCase() ? r.heading + ", " + r.name : r.name)}">🍽</a>` : ""}
-      <button title="Made before" aria-label="Made before: ${esc(r.name)}" aria-expanded="false" class="mb">↺</button>
-      <button title="${nph ? `${nph} photo${nph > 1 ? "s" : ""}` : "Add photos"}" aria-label="${nph ? `Photos (${nph})` : "Add photos"}: ${esc(r.name)}" class="pho ${nph ? "on" : ""}"><span aria-hidden="true">📷${nph ? `<span class="n">${nph}</span>` : ""}</span></button>
-      ${flagButton(r, "want")}${flagButton(r, "fav")}
-      <button title="Edit" aria-label="Edit ${esc(r.name)}" class="edit">✎</button></span>` : ""}</li>`;
+    ${ADMIN ? `<span class="acts">${flagButton(r, "want")}${flagButton(r, "fav")}${menuButton("More for " + r.name)}
+      <div class="menu" popover><h2>${esc(r.name)}</h2>${S.features && S.features.dinnerlog_url && S.bookTitle ? `<a class="log" target="_blank" rel="noopener"
+        href="${esc(S.features.dinnerlog_url)}/new?source_type=${r.has_detail ? "original" : "cookbook"}&source_title=${encodeURIComponent(S.bookTitle)}&source_detail=${encodeURIComponent(r.page || r.url || "")}&cookbook_book_id=${r.book_id}&cookbook_recipe_id=${r.id}${uidParams(r)}&name=${encodeURIComponent(r.heading && r.name[0] === r.name[0].toLowerCase() ? r.heading + ", " + r.name : r.name)}">${ic("log")}Log in Dinner Log</a>` : ""}
+        <button type="button" aria-expanded="false" class="mb">${ic("undo")}Made before</button>
+        ${flagItem(r, "want")}${flagItem(r, "fav")}
+        <button type="button" class="pho">${ic("cam")}${nph ? `Photos (${nph})` : "Add photos"}</button>
+        <button type="button" class="edit">${ic("pen")}Edit</button></div></span>` : ""}</li>`;
 }
 /* ---------- made before: cookings remembered from before Dinner Log, with a rough range for when ---------- */
-// The ↺ button on a recipe row opens a panel under it (one open on the page): the remembered cookings, newest first,
+// "Made before" in a recipe row's menu opens a panel under it (one open on the page): the remembered cookings, newest first,
 // each with ✕, and a form (a range, required, and optional half stars) that adds one. Dinner Log dinners aren't listed.
 const MB_WHEN = [["past_year", "Past year"], ["1_2_years", "1–2 yrs"], ["2_5_years", "2–5 yrs"], ["5_10_years", "5–10 yrs"],
   ["over_10_years", "10+ yrs"], ["unknown", "Don't know"]];
@@ -513,7 +606,7 @@ function madeBeforePanel(li, r, btn) {
     $$(".mbc .chip", p).forEach((x) => { x.classList.toggle("on", x === c); x.setAttribute("aria-pressed", x === c); });
     save.disabled = false;
   });
-  $(".mbcancel", p).onclick = () => { closeMadeBefore(); btn.focus(); };
+  $(".mbcancel", p).onclick = () => { closeMadeBefore(); ($(".more", li) || btn).focus(); };
   save.onclick = async () => {
     await busy(save, async () => {
       await send(base, { method: "POST", body: { when, stars } }, MB_GONE);
@@ -668,91 +761,105 @@ function digitalPanel(b, id, refresh) {
   }).catch(() => { /* the reading is shown the next time the page is opened */ });
 }
 
-const RF_HTML = `<input id="rf" type="search" placeholder="Filter recipes" aria-label="Filter recipes" style="max-width:240px">`;
+const RF_HTML = `<label class="search">${ic("search")}<input id="rf" type="search" placeholder="Filter recipes" aria-label="Filter recipes"></label>`;
 const mfHTML = (b) => ADMIN && b.made_count != null && b.recipes.length ? `<div class="seg mf" role="group" aria-label="Which recipes">${[
   ["all", `All ${b.recipes.length}`], ["made", `Made ${b.made_count}`], ["todo", `Not yet made ${b.recipes.length - b.made_count}`]].map(([k, t]) =>
   `<button type="button" data-f="${k}" aria-pressed="${k === "all"}" class="${k === "all" ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
-const recipesHTML = (b) => b.recipes.length ? `<ul class="rlist" id="rl">${b.recipes.map(recipeRow).join("")}</ul>`
+const recipesHTML = (b) => b.recipes.length ? `${hasPages(b.recipes) ? "" : `<p class="muted">${NO_PAGES}</p>`}<ul class="rlist idx${hasPages(b.recipes) ? "" : " nopg"}" id="rl">${b.recipes.map(recipeRow).join("")}</ul>`
   : b.kind === "house" ? `<p class="muted">No house recipes yet.${ADMIN ? " Use <em>New recipe</em> to write one down." : ""}</p>`
   : `<p class="muted">No recipes indexed for this book yet.${ADMIN ? " Use <em>Import index</em> to add the book's index." : ""}</p>`;
 const digRowValue = (b) => `<span class="dig">${DIGITAL[b.digital]}</span>${b.location_path ? "" : ` <span class="muted small">no shelf location</span>`}`;
+const backLink = () => S.from === "cook" ? ["#/cook", "Suggestions"] : ["#/", S.q || S.ingredient ? "Results" : "All books"];
 async function bookView(id, focus) {
   const b = await api("books/" + id);
   S.bookTitle = b.title; S.bookUid = b.uid; S.bookKind = b.kind; S.bookStatus = b.status;
   S.bookPhotos = b.photos || [];
-  const rows = [];
-  if (b.subtitle) rows.push(["Subtitle", esc(b.subtitle)]);
-  if (b.publisher) rows.push(["Publisher", esc(b.publisher) + (b.year ? `, ${b.year}` : "")]);
-  else if (b.year) rows.push(["Published", b.year]);
-  if (b.cuisine) rows.push(["Cuisine", `<a href="#/?cuisine=${encodeURIComponent(b.cuisine)}">${esc(b.cuisine)}</a>`]);
-  if (b.isbn) rows.push(["ISBN", esc(b.isbn)]);
+  if (S.books && S.books.has(b.id)) S.books.set(b.id, b);
+  const wanted = ADMIN && b.status === "wanted", out = b.status === "out", rows = [], buying = [];
+  if (b.publisher) rows.push(["Publisher", `<a href="#/?publisher=${encodeURIComponent(b.publisher)}">${esc(b.publisher)}</a>`]);
+  if (b.year) rows.push(["Published", b.year]);
   if (b.format) rows.push(["Format", esc(b.format)]);
-  if (b.location_path) rows.push(["Location", `<a class="loclink" href="#/?location_id=${encodeURIComponent(b.location_id)}">${PIN_ICON}${esc(b.location_path)}</a>`]);
-  if (ADMIN && DIGITAL[b.digital]) rows.push(["Digital copy", digRowValue(b), "digrow"]);
-  if (b.signed) rows.push(["", "Signed copy"]);
+  if (b.isbn) rows.push(["ISBN", esc(b.isbn)]);
+  if (b.signed) rows.push(["Copy", "Signed copy"]);
   if (b.kind === "online") rows.push(["Website", `<a href="https://${esc(b.site)}" target="_blank" rel="noopener">${esc(b.site)} ↗</a>`]);
-  if (ADMIN && b.status === "wanted") {
-    if (b.price_cents != null) rows.push(["Price", esc(fmtPrice(b.price_cents, b.price_currency))]);
-    if (b.release_date) rows.push([b.released ? "Released" : "Comes out", esc(fmtRelease(b.release_date))]);
-    if (b.want_priority) rows.push(["Priority", PRIORITY[b.want_priority]]);
-    if (b.target_price != null) rows.push(["Price watch", priceBox(b)]);
-    if (isHttp(b.buy_url)) rows.push(["Buy", `<a href="${esc(b.buy_url)}" target="_blank" rel="noopener noreferrer">Buy page ↗</a>`]);
+  if (ADMIN && DIGITAL[b.digital]) rows.push(["Digital copy", digRowValue(b), "digrow"]);
+  if (wanted) {
+    if (b.price_cents != null) buying.push(["Price", esc(fmtPrice(b.price_cents, b.price_currency))]);
+    if (b.release_date) buying.push([b.released ? "Released" : "Comes out", esc(fmtRelease(b.release_date))]);
+    if (b.want_priority) buying.push(["Priority", PRIORITY[b.want_priority]]);
+    if (b.target_price != null) buying.push(["Price watch", priceBox(b)]);
+    if (isHttp(b.buy_url)) buying.push(["Buy", `<a href="${esc(b.buy_url)}" target="_blank" rel="noopener noreferrer">Buy page ↗</a>`]);
   }
   const priv = ADMIN ? [
-    b.status && b.status !== "owned" ? `<div><strong>${STATUS[b.status]}</strong>${b.status === "out" && b.out_since ? " since " + fmtDay(b.out_since) : ""}${b.loaned_to ? " to " + esc(b.loaned_to) : ""}</div>` : "",
     // a book cooked from only with "Don't know" dates has a count and no last date
     b.cooked_count ? `<div>Cooked from ${b.cooked_count}×${b.cooked_last || b.cooked_last_label ? `, last ${lastText(b.cooked_last, b.cooked_last_label)}` : ""}</div>` : "",
     (b.wishes || []).length ? `<div>On ${b.wishes.map((w) => esc(w.person_name) + "'s").join(", ")} wish list</div>` : "",
-    b.private_notes ? `<div>${esc(b.private_notes)}</div>` : "",
+    b.private_notes ? `<div class="pre">${esc(b.private_notes)}</div>` : "",
     b.eyb_status ? `<div>Eat Your Books: ${esc(b.eyb_status.toLowerCase())}${b.recipe_count ? "" : " (export its recipes from EYB to fill the index)"}</div>` : "",
     b.needs_review ? `<div class="review">Needs review: ${esc(b.needs_review)}</div>` : "",
     b.visibility === "members" ? `<div>Only signed-in members see this book; it isn't in the public catalog.</div>` : "",
   ].join("") : "";
-  view.innerHTML = `
-    <a class="back" href="#/">← All books</a>
-    <div class="book">
+  // One main button and one or two everyday ones; the rest are behind "…".
+  const btn = (i, label, attrs, cls = "") => `<button type="button" class="${cls}" ${attrs}>${ic(i)}<span>${label}</span></button>`;
+  const link = (i, label, href, cls = "", attrs = "") => `<a class="btn ${cls}" ${attrs} href="${href}">${ic(i)}<span>${label}</span></a>`;
+  const edit = link("pen", "Edit book", `#/book/${id}/edit`), add = btn("plus", "Add recipe", 'id="addr"');
+  const shelf = btn("book", out ? "Put back on shelf" : "Pulled out", 'id="shelf"', out ? "primary" : "");
+  const index = (cls) => link("list", "Import index", `#/book/${id}/index`, cls), empty = !b.recipes.length;
+  const reader = `${link("cam", "Add recipe from photo or text", `#/recipe/new?book=${id}`, "", 'id="addcap"')}${digCan(b) ? btn("file", b.digital ? "Read again" : "Add digital copy", 'id="dig-btn"') : ""}`;
+  let main = "", more = "";
+  if (!ADMIN) { /* visitors only read */ }
+  else if (b.kind === "online") main = link("pen", "Edit", `#/book/${id}/edit`) + link("plus", "Add recipes from links", "#/links", "primary");
+  else if (b.kind === "house") main = link("pen", "Edit", `#/book/${id}/edit`) + link("plus", "New recipe", "#/recipe/new", "primary");
+  else if (wanted) { main = btn("gift", "Add to a wish list…", 'id="wish"') + btn("check", "Bought it", 'id="bought"', "primary"); more = edit + index("") + add; }
+  else if (empty) { main = (out ? "" : shelf) + index("primary"); more = edit + add + reader; }
+  else { main = add + (out ? "" : shelf); more = edit + index("") + reader; }
+  const away = ADMIN && b.status && !["owned", "wanted"].includes(b.status);
+  const [backTo, backText] = backLink();
+  const dl = (list) => list.map(([k, v, i]) => `<dt${i ? ` id="${i}"` : ""}>${k}</dt><dd${i ? ` id="${i}v"` : ""}>${v}</dd>`).join("");
+  const side = [
+    buying.length ? `<section class="note"><h3>Buying it</h3><dl>${dl(buying)}</dl></section>` : "",
+    priv ? `<section class="note private"><h3>Our notes</h3>${priv}</section>` : "",
+    S.bookPhotos.length ? `<section class="made"><h3>What we've made</h3>
+      <div class="photos">${S.bookPhotos.map((p, i) => `<button class="ph" data-i="${i}"><img loading="lazy" src="${esc(p.thumb)}" alt="${esc(p.recipe_name)}">
+        <span class="pn">${esc(p.recipe_name)}</span><span class="pd">${fmtDay(p.taken_on)}${p.recipe_page ? " · p. " + esc(p.recipe_page) : ""}</span></button>`).join("")}</div></section>` : "",
+    `<section class="note" id="about" ${rows.length ? "" : "hidden"}><h3>About this book</h3><dl id="bfacts">${dl(rows)}</dl></section>`].join("");
+  view.innerHTML = `<div class="book">
+    <div class="pstrip"><a class="back" href="${backTo}">${ic("left")}${backText}</a>
+      ${main ? `<div class="actions">${more ? `${menuButton("More for this book", "btn", "bmore")}<div class="menu" popover id="bmenu"><h2>${esc(b.title)}</h2>${more}</div>` : ""}${main}</div>` : ""}</div>
+    <div class="bh">
       <div>${coverHTML(b)}</div>
-      <div>
-        <h1>${esc(b.title)}</h1>
-        <div class="muted authors">${(b.authors || []).map((a) => `<a href="#/?author=${encodeURIComponent(a)}">${esc(a)}</a>`).join(", ")}</div>
-        ${ADMIN && !b.kind ? `<div class="rate" id="rate">
+      <div class="bt"><h1 class="${b.title.length > 60 ? "long" : ""}">${esc(b.title)}</h1>
+        ${b.subtitle ? `<p class="sub">${esc(b.subtitle)}</p>` : ""}
+        ${(b.authors || []).length ? `<div class="authors">${b.authors.map((a) => `<a href="#/?author=${encodeURIComponent(a)}">${esc(a)}</a>`).join("")}</div>` : ""}</div>
+      <div class="bd">
+        <div class="tags">${b.location_path ? `<a class="chip loclink" href="#/?location_id=${encodeURIComponent(b.location_id)}">${ic("pin")}${esc(b.location_path)}</a>` : ""}${b.cuisine ? `<a class="chip" href="#/?cuisine=${encodeURIComponent(b.cuisine)}">${esc(b.cuisine)}</a>` : ""}${b.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
+        ${ADMIN && !b.kind && !wanted ? `<div class="rate" id="rate">
           <span class="stars big" role="slider" tabindex="0" aria-label="Book rating" aria-valuemin="0" aria-valuemax="5"
             aria-valuenow="${b.rating ?? 0}" aria-valuetext="${starLabel(b.rating)}"><span class="on" style="width:${(b.rating || 0) * 20}%">★★★★★</span>☆☆☆☆☆</span>
-          <span class="ratev small muted">${b.rating == null ? "Not rated" : num(b.rating)}</span>
-          <button class="link clear" ${b.rating == null ? "hidden" : ""}>Clear</button></div>` : ""}
-        ${progressHTML(b)}
-        <dl id="bfacts">${rows.map(([k, v, i]) => `<dt${i ? ` id="${i}"` : ""}>${k}</dt><dd${i ? ` id="${i}v"` : ""}>${v}</dd>`).join("")}</dl>
-        ${b.tags.length ? `<div class="tags">${b.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>` : ""}
+          <span class="ratev muted">${b.rating == null ? "Not rated" : num(b.rating)}</span>
+          <button type="button" class="link clear" ${b.rating == null ? "hidden" : ""}>Clear</button>${progressHTML(b)}</div>` : progressHTML(b)}
         ${b.description ? `<p class="desc">${esc(b.description)}</p>` : ""}
-        ${priv ? `<div class="private">${priv}</div>` : ""}
-        ${ADMIN && b.kind === "online" ? `<p class="small muted">Recipes saved from this website: each one opens on the site, where you're signed in.</p>
-          <div class="actions"><a class="btn primary" href="#/links">Add recipes from links</a><a class="btn" href="#/book/${id}/edit">Edit</a></div>` : ""}
-        ${ADMIN && b.kind === "house" ? `<p class="small muted">Recipes we've worked out ourselves, with ingredients and steps.</p>
-          <div class="actions"><a class="btn primary" href="#/recipe/new">New recipe</a><a class="btn" href="#/book/${id}/edit">Edit</a></div>` : ""}
-        ${ADMIN && !b.kind ? `<div class="actions">${b.status === "wanted" ? `<button id="bought" class="primary">Bought it</button>
-          <button id="wish">Add to a wish list…</button>` : `<button id="shelf" class="${b.status === "out" ? "primary" : ""}">${b.status === "out" ? "Put back on shelf" : "Pulled out"}</button>`}
-          <a class="btn" href="#/book/${id}/edit">Edit book</a>
-          <a class="btn" href="#/book/${id}/index">Import index</a><button id="addr">Add recipe</button>
-          ${b.status === "wanted" ? "" : `<a class="btn" id="addcap" href="#/recipe/new?book=${id}">Add recipe from photo or text</a>`}
-          ${digCan(b) ? `<button type="button" id="dig-btn">${b.digital ? "Read again" : "Add digital copy"}</button>
-            <input type="file" id="dig-file" accept=".pdf,.epub,application/pdf,application/epub+zip" hidden>` : ""}</div>
-        ${digCan(b) ? `<div id="dig-status" class="digst" role="status" data-book="${id}"></div>` : ""}` : ""}
+        ${ADMIN && b.kind === "online" ? `<p class="desc">Recipes saved from this website: each one opens on the site, where you're signed in.</p>` : ""}
+        ${ADMIN && b.kind === "house" && !b.description ? `<p class="desc">Recipes we've worked out ourselves, with ingredients and steps.</p>` : ""}
       </div>
     </div>
-    ${S.bookPhotos.length ? `<div class="section-h"><h2>What we've made <span class="muted small">${S.bookPhotos.length}</span></h2></div>
-      <div class="photos">${S.bookPhotos.map((p, i) => `<button class="ph" data-i="${i}"><img loading="lazy" src="${esc(p.thumb)}" alt="${esc(p.recipe_name)}">
-        <span class="pn">${esc(p.recipe_name)}</span><span class="pd">${fmtDay(p.taken_on)}${p.recipe_page ? " · p. " + esc(p.recipe_page) : ""}</span></button>`).join("")}</div>` : ""}
-    <div class="section-h" id="rhead"><h2>Recipes <span class="muted small" id="rcount">${b.recipes.length || ""}</span></h2>
-      ${b.recipes.length > 12 ? RF_HTML : ""}</div>
-    <div id="mfwrap">${mfHTML(b)}</div>
-    <div id="rbody">${recipesHTML(b)}</div>
-    ${ADMIN ? `<div id="dinners"></div>` : ""}`;
+    ${away ? `<div class="notice"><span>${STATUS[b.status]}${out && b.out_since ? " since " + fmtDay(b.out_since) : ""}${b.loaned_to ? " to " + esc(b.loaned_to) : ""}</span>${out ? shelf : ""}</div>` : ""}
+    ${digCan(b) ? `<input type="file" id="dig-file" accept=".pdf,.epub,application/pdf,application/epub+zip" hidden>
+      <div id="dig-status" class="digst" role="status" data-book="${id}"></div>` : ""}
+    <div class="two${wanted ? " want" : ""}">
+      <div class="main"><div class="section-h" id="rhead"><h2>Recipes <span class="muted small" id="rcount">${b.recipes.length || ""}</span></h2>
+          ${b.recipes.length > 12 ? RF_HTML : ""}</div>
+        <div id="mfwrap">${mfHTML(b)}</div>
+        <div id="rbody">${recipesHTML(b)}</div>
+        ${ADMIN ? `<div id="dinners"></div>` : ""}</div>
+      <aside class="side">${side}</aside>
+    </div></div>`;
   let rf = $("#rf");
   let madeFilter = "all";  // All / Made / Not yet made (editors), combined with the text filter
   const applyFilter = () => {
     const q = rf ? fold(rf.value.trim()) : "";
     $$("#rl li").forEach((li) => {
-      const text = !q || fold(li.textContent).includes(q);
+      const text = !q || fold(`${$(".rn", li).textContent} ${$(".pg", li).textContent}`).includes(q);   // not its menu's words
       const made = madeFilter === "all" || (madeFilter === "made") === (li.dataset.made === "1");
       li.classList.toggle("hidden", !(text && made));
     });
@@ -781,8 +888,10 @@ async function bookView(id, focus) {
   if ($("#wish")) $("#wish").onclick = () => wishDialog(b);
   if ($("#bought")) $("#bought").onclick = () => boughtDialog(b);
   dinnersPanel(b);
+  bindMenus(view);
   const bindRows = (cur) => $$("#rl li").forEach((li) => {
     const r = cur.recipes.find((x) => x.id === +li.dataset.id);
+    bindMenus(li);
     bindFlags(li, r);
     bindMadeBefore(li, r);
     $(".edit", li).onclick = () => cur.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
@@ -805,8 +914,9 @@ async function bookView(id, focus) {
     if (DIGITAL[b2.digital]) {
       if ($("#digrowv")) $("#digrowv").innerHTML = digRowValue(b2);
       else $("#bfacts").insertAdjacentHTML("beforeend", `<dt id="digrow">Digital copy</dt><dd id="digrowv">${digRowValue(b2)}</dd>`);
+      $("#about").hidden = false;
     }
-    if ($("#dig-btn")) { $("#dig-btn").textContent = b2.digital ? "Read again" : "Add digital copy"; if (b2.digital) $("#dig-btn").dataset.again = "1"; }
+    if ($("#dig-btn")) { $("#dig-btn span").textContent = b2.digital ? "Read again" : "Add digital copy"; if (b2.digital) $("#dig-btn").dataset.again = "1"; }
     b.digital = b2.digital;
   };
   if (digCan(b)) digitalPanel(b, id, refresh);
@@ -818,50 +928,62 @@ const ASK_MAX = 5;
 const askWire = () => S.askThread.flatMap((t) => [{ q: t.q }].concat(t.a != null ? [{ a: t.a }] : []));
 function askItemsHTML(items) {
   const recipes = items.filter((i) => i.kind === "recipe"), books = items.filter((i) => i.kind === "book");
-  let last = null;
-  const rows = recipes.map((r) => {
-    S.bookTitle = r.book_title; S.bookUid = r.book_uid; S.bookPhotos = [];  // recipeRow reads these for the Dinner Log link
-    const head = r.book_id !== last ? `<li class="grp"><a href="#/book/${r.book_id}">${esc(r.book_title)}</a></li>` : "";
-    last = r.book_id;
-    return head + recipeRow(r);
-  }).join("");
-  return (rows ? `<ul class="rlist">${rows}</ul>` : "")
-    + (books.length ? `<div class="ask-books">${books.map((b) => `<a class="ask-book" href="#/book/${b.id}">${coverHTML(b)}
+  // recipeRow reads these for the Dinner Log link; the book page behind the panel needs its own back afterwards
+  const page = { bookTitle: S.bookTitle, bookUid: S.bookUid, bookPhotos: S.bookPhotos };
+  const html = recipes.length ? groupsHTML(recipes, (r) => {
+    Object.assign(S, { bookTitle: r.book_title, bookUid: r.book_uid, bookPhotos: [] });
+    return recipeRow(r);
+  }) : "";
+  Object.assign(S, page);
+  return html + (books.length ? `<div class="ask-books">${books.map((b) => `<a class="ask-book" href="#/book/${b.id}">${coverHTML(b)}
       <div><div class="ttl">${esc(b.title)}</div><div class="by">${esc(byline(b))}</div></div></a>`).join("")}</div>` : "");
 }
+// Ask is a panel beside whatever page is open, so a book it found can be opened with the answer still there. On a
+// phone it is a sheet over the page.
+function openAsk() {
+  const d = $("#askp");
+  if (!d.open) { if (phone()) d.showModal(); else d.show(); }
+  if ($("#ask-top")) $("#ask-top").classList.add("on");
+  askView();
+}
+$("#askp").addEventListener("close", () => { const b = $("#ask-top"); if (b) { b.classList.remove("on"); b.focus(); } });
+$("#askp").addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(".menu:popover-open")) $("#askp").close(); });
 function askView() {
-  const T = S.askThread;
+  const T = S.askThread, panel = $("#askp");
   const last = T[T.length - 1];
   const answered = T.filter((t) => t.a != null).length;
   const full = answered >= ASK_MAX || S.askLeft === 0;
-  view.innerHTML = `<h1 style="margin-top:18px">Ask</h1>
-    <p class="small muted" style="margin-top:0">Describe what you want in your own words. Answers come from your cookbook index.</p>
-    <div id="ask-thread">${T.map((t, n) => `<div class="ask-q">${esc(t.q)}</div>` + (t.a != null
+  panel.innerHTML = `<div class="ask-head"><h2 id="askh">Ask</h2>
+      ${T.length && !S.askBusy ? `<button type="button" id="ask-new">New question</button>` : ""}
+      <button type="button" class="icb" id="ask-close" aria-label="Close Ask">${ic("x")}</button></div>
+    <div id="ask-thread">${T.length ? "" : `<p class="muted">Describe what you want in your own words. Answers come from your cookbook index.</p>`}
+      ${T.map((t, n) => `<div class="ask-q">${esc(t.q)}</div>` + (t.a != null
       ? `<div class="ask-a" data-turn="${n}"><p class="txt">${esc(t.a)}</p><div class="ask-items">${askItemsHTML(t.items || [])}</div></div>` : "")).join("")}
       ${last && last.a == null && S.askBusy ? `<div class="ask-a muted">Thinking…</div>` : ""}
-      ${last && last.a == null && S.askErr ? `<div class="ask-err">${esc(S.askErr)} <button id="ask-retry">Retry</button></div>` : ""}</div>
-    <form id="ask-form"><input id="ask-q" type="text" enterkeyhint="search" maxlength="500" autocomplete="off"
+      ${last && last.a == null && S.askErr ? `<div class="ask-err">${esc(S.askErr)} <button type="button" id="ask-retry">Retry</button></div>` : ""}</div>
+    <form id="ask-form"><input id="ask-q" type="text" enterkeyhint="search" maxlength="500" autocomplete="off" aria-label="Your question"
         placeholder="${full ? "Start a new question to keep going" : T.length ? "Ask a follow-up" : "What are you in the mood for?"}"
-        ${full || S.askBusy ? "disabled" : ""}>
-      ${T.length && !S.askBusy ? `<button type="button" id="ask-new">New question</button>` : ""}</form>`;
+        ${full || S.askBusy ? "disabled" : ""}><button class="primary" ${full || S.askBusy ? "disabled" : ""}>Ask</button></form>`;
   const inp = $("#ask-q");
   inp.value = S.askDraft;
   if (!inp.disabled) S.askDraft = "";  // a draft that arrives while the input is disabled waits for the next render
   if (!inp.disabled && !/Mobi|Android/.test(navigator.userAgent)) inp.focus();
-  if (T.length) $("#ask-form").scrollIntoView({ block: "end" });
+  const qs = $$(".ask-q", panel);   // the newest question at the top, its answer under it
+  if (qs.length) $("#ask-thread").scrollTop = qs[qs.length - 1].offsetTop - $("#ask-thread").offsetTop - 14;
+  $("#ask-close").onclick = () => panel.close();
   const send = async () => {
     const t = S.askThread[S.askThread.length - 1];
     if (!t) return;
     S.askBusy = true; S.askErr = "";
     askView();
     try {
-      const r = await api("ask", { method: "POST", body: { thread: askWire() } });
+      const [r] = await Promise.all([api("ask", { method: "POST", body: { thread: askWire() } }), loadBooks()]);
       t.items = r.items || []; S.askLeft = r.turns_left;
       // Never store an empty answer: askWire would send it back as {a: ""} and the server refuses the thread.
       t.a = (r.answer || "").trim() || (t.items.length ? "Here's what I found." : "I couldn't find anything for that.");
     } catch (e) { S.askErr = e.message; }
     S.askBusy = false;
-    if ($("#ask-form")) askView();  // skip if the user navigated away meanwhile
+    if (panel.open) askView();   // closed meanwhile: drawn when it is opened again
   };
   $("#ask-form").onsubmit = (e) => {
     e.preventDefault();
@@ -875,6 +997,7 @@ function askView() {
     S.askThread = []; S.askLeft = ASK_MAX; S.askErr = ""; S.askDraft = inp.value; askView();
   };
   if ($("#ask-retry")) $("#ask-retry").onclick = send;
+  bindMenus(panel);
   // Each answer binds its own rows: the same recipe can appear in several turns, each with its own star and heart.
   $$(".ask-a[data-turn] li[data-id]").forEach((li) => {
     const t = T[+li.closest(".ask-a").dataset.turn];
@@ -895,7 +1018,7 @@ function photoDialog(r, done) {
       <label class="f">Caption<input name="caption" placeholder="optional"></label></div>
     <p class="small muted" style="margin:0">Leave the date empty to use the day each photo was taken.</p>
     <div class="actions" style="justify-content:space-between;align-items:center">
-      <label class="btn primary">📷 Add photos<input type="file" accept="image/*" multiple class="vh"></label>
+      <label class="btn primary">${ic("cam")}Add photos<input type="file" accept="image/*" multiple class="vh"></label>
       <span class="small muted" id="pst"></span><button value="close">Done</button></div>
   </form>`;
   document.body.append(d);
@@ -984,7 +1107,7 @@ async function photosView() {
     </div>` : ""}
     <div class="photos gallery" id="pgal"></div>`;
   if (!all.length) {
-    $("#pgal").outerHTML = `<div class="empty">No photos yet.${ADMIN ? " Add some from a recipe's 📷 on its book's page." : ""}</div>`;
+    $("#pgal").outerHTML = `<div class="empty">No photos yet.${ADMIN ? " Add some from a recipe's menu on its book's page." : ""}</div>`;
     return;
   }
   const draw = () => {
@@ -1095,35 +1218,38 @@ async function recipeView(uid) {
   const indexOnly = !r.detail && !r.ingredients.length && !r.steps.length && r.book.kind !== "house";
   if (indexOnly && !ADMIN) return location.replace(`#/book/${r.book.id}`);
   const where = r.book.kind === "house" ? "" : [r.heading, r.page && `p. ${r.page}`].filter(Boolean).join(" · ");
-  view.innerHTML = `<a class="back" href="#/book/${r.book.id}">← ${esc(r.book.title)}</a>
+  view.innerHTML = `<a class="back" href="#/book/${r.book.id}">${ic("left")}${esc(r.book.title)}</a>
     <article class="recipe">
-      <h1>${esc(r.name)}</h1>
-      ${where ? `<p class="small muted" id="rwhere">${esc(where)}</p>` : ""}
-      <p class="print-only" id="psv"></p>
-      ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
-      ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ""}
-      ${chips.length ? `<div class="tags">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}
-      <div class="cookctl">
-        ${scalable ? (base ? `<div class="scale" role="group" aria-label="Servings"><button type="button" data-d="-1" aria-label="Fewer servings">−</button>
-            <span id="sv" aria-live="polite">Serves ${base}</span><button type="button" data-d="1" aria-label="More servings">+</button></div>`
-          : `<div class="seg" role="group" aria-label="Scale the recipe">${[0.5, 1, 2, 3].map((k) =>
-            `<button type="button" data-k="${k}" class="${k === 1 ? "on" : ""}" aria-pressed="${k === 1}">${k === 0.5 ? "½" : k}×</button>`).join("")}</div>`) : ""}
-        ${"wakeLock" in navigator ? `<label class="chk"><input type="checkbox" id="wake"> Keep screen on</label>` : ""}
-        ${ADMIN ? `<span class="acts2">${log ? `<a class="btn" href="${log}" target="_blank" rel="noopener" title="Log this dinner in Dinner Log">🍽 Log</a>` : ""}
-          ${indexOnly ? `<a class="btn" id="rcap" href="#/recipe/${r.uid}/edit">Read from a photo or text</a>` : ""}
-          <a class="btn" id="redit" href="#/recipe/${r.uid}/edit">${indexOnly ? "Add ingredients and steps" : "Edit"}</a></span>` : ""}
-      </div>
+      <header class="rhd"><div>
+        <h1 class="${r.name.length > 50 ? "long" : ""}">${esc(r.name)}</h1>
+        ${where ? `<p class="muted" id="rwhere">${esc(where)}</p>` : ""}
+        <p class="print-only" id="psv"></p>
+        ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
+        ${d.description ? `<p class="desc">${esc(d.description)}</p>` : ""}
+        ${chips.length ? `<div class="tags">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}</div>
+        <div class="cookctl">
+          ${"wakeLock" in navigator ? `<label class="sw"><input type="checkbox" role="switch" class="vh" id="wake"><i></i>Keep screen on</label>` : ""}
+          ${ADMIN ? `${log ? `<a class="btn" href="${log}" target="_blank" rel="noopener" title="Log this dinner in Dinner Log">${ic("log")}Log</a>` : ""}
+            ${indexOnly ? `<a class="btn" id="rcap" href="#/recipe/${r.uid}/edit">${ic("cam")}Read from a photo or text</a>` : ""}
+            <a class="btn" id="redit" href="#/recipe/${r.uid}/edit">${ic("pen")}${indexOnly ? "Add ingredients and steps" : "Edit"}</a>` : ""}
+        </div></header>
       <div class="rcols">
-        <section><div class="ingh"><h2>Ingredients</h2>${r.ingredients.length ? `<button type="button" class="btn" id="tickclear" hidden>Clear ticks</button>` : ""}</div>
+        <section class="ingcol" id="sec-ings"><div class="ingh"><h2>Ingredients</h2>${r.ingredients.length ? `<button type="button" class="btn" id="tickclear" hidden>Clear ticks</button>` : ""}</div>
+          ${scalable ? (base ? `<div class="scale" role="group" aria-label="Servings"><button type="button" data-d="-1" aria-label="Fewer servings">${ic("minus")}</button>
+            <span id="sv" aria-live="polite">Serves ${base}</span><button type="button" data-d="1" aria-label="More servings">${ic("plus")}</button></div>`
+          : `<div class="seg" id="ks" role="group" aria-label="Scale the recipe">${[0.5, 1, 2, 3].map((k) =>
+            `<button type="button" data-k="${k}" class="${k === 1 ? "on" : ""}" aria-pressed="${k === 1}">${k === 0.5 ? "½" : k}×</button>`).join("")}</div>`) : ""}
           ${r.ingredients.length ? `<ul class="ings" id="ings"></ul>` : `<p class="muted">${indexOnly ? "Only the index entry is here: the recipe is in the book." : "None listed."}</p>`}</section>
-        <section><h2>Steps</h2>${r.steps.length ? `<ol class="rsteps">${sectioned(r.steps, (x, i) => `<li data-i="${i}"><p>${esc(x.text)}</p>
-          ${x.timer_minutes ? `<button type="button" class="timer" data-m="${x.timer_minutes}" aria-label="Timer, ${MINUTES(x.timer_minutes)}">⏱ ${MINUTES(x.timer_minutes)}</button>` : ""}</li>`)}</ol>`
+        <div><section class="stepcol" id="sec-steps"><h2>Steps</h2>${r.steps.length ? `<ol class="rsteps">${sectioned(r.steps, (x, i) => `<li data-i="${i}"><button type="button" class="b" aria-pressed="false"><span class="n">${i + 1}</span><span class="tx">${esc(x.text)}</span></button>
+          ${x.timer_minutes ? `<button type="button" class="timer" data-m="${x.timer_minutes}" data-step="${i + 1}" aria-label="Timer, ${MINUTES(x.timer_minutes)}">${ic("clock")}<span>${MINUTES(x.timer_minutes)}</span></button>` : ""}</li>`)}</ol>`
           : `<p class="muted">None yet.</p>`}</section>
+          ${d.notes ? `<section class="rnotes"><h2>Notes</h2><p>${esc(d.notes)}</p></section>` : ""}
+          ${d.inspiration ? `<p class="rnotes">Inspired by ${esc(d.inspiration)}</p>` : ""}
+          ${ADMIN && r.notes ? `<div class="private rnotes">${esc(r.notes)}</div>` : ""}</div>
       </div>
-      ${d.notes ? `<section class="rnotes"><h2>Notes</h2><p>${esc(d.notes)}</p></section>` : ""}
-      ${d.inspiration ? `<p class="small muted">Inspired by ${esc(d.inspiration)}</p>` : ""}
-      ${ADMIN && r.notes ? `<div class="private">${esc(r.notes)}</div>` : ""}
-    </article>`;
+    </article>
+    <div class="dock" id="dock"></div>
+    ${indexOnly ? "" : `<nav class="rjump" aria-label="Jump to"><div class="seg"><button type="button" class="on" data-to="sec-ings" aria-pressed="true">Ingredients</button><button type="button" data-to="sec-steps" aria-pressed="false">Steps</button></div></nav>`}`;
   // The ingredient checklist (design section 7): ticked line positions, kept in localStorage only (one key per recipe
   // uid), dropped after 12 hours or when the recipe's items change. The hash covers the items, never the scaled
   // quantities, so rescaling keeps the ticks. Without storage the ticks last until the page is left.
@@ -1174,11 +1300,24 @@ async function recipeView(uid) {
     st.servings = Math.max(1, Math.min(99, st.servings + +b.dataset.d));
     st.k = st.servings / base; $("#sv").textContent = `Serves ${st.servings}`; drawIngs(); printServes();
   });
-  $$(".cookctl .seg button").forEach((b) => b.onclick = () => {
+  $$("#ks button").forEach((b) => b.onclick = () => {
     st.k = +b.dataset.k; drawIngs(); printServes();
-    $$(".cookctl .seg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    $$("#ks button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   });
-  $$(".rsteps li[data-i] p").forEach((p) => p.onclick = () => p.closest("li").classList.toggle("done"));
+  // Steps: tap one when it's done. The first one not done stands out as the step to do now.
+  const steps = $$(".rsteps li[data-i]");
+  const markNow = () => { const now = steps.find((li) => !li.classList.contains("done")); steps.forEach((li) => li.classList.toggle("now", li === now)); };
+  steps.forEach((li) => { const b = $(".b", li); b.onclick = () => { b.setAttribute("aria-pressed", li.classList.toggle("done")); markNow(); }; });
+  markNow();
+  // Phones: the bar at the bottom jumps between the two lists and shows which one is on screen.
+  const jump = $$(".rjump button");
+  if (jump.length) {
+    jump.forEach((b) => b.onclick = () => $("#" + b.dataset.to).scrollIntoView());
+    new IntersectionObserver(([e]) => {
+      const inSteps = e.isIntersecting || e.boundingClientRect.top < 0;
+      jump.forEach((b) => { const on = (b.dataset.to === "sec-steps") === inSteps; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    }, { rootMargin: "0px 0px -50% 0px" }).observe($("#sec-steps"));
+  }
   $$(".timer").forEach((b) => b.onclick = () => stepTimer(b));
   const wake = $("#wake");
   if (wake) {
@@ -1189,20 +1328,33 @@ async function recipeView(uid) {
     });
   }
 }
-// A step's countdown: tap to start, tap again to stop. Lives in the page only (nothing is saved).
+// A step's countdown: tap to start, tap again to stop. Lives in the page only (nothing is saved). While its button is
+// scrolled out of sight, the time left shows in the dock at the bottom; tapping that goes back to the step.
 function stepTimer(b) {
-  if (b._t) { clearInterval(b._t); b._t = null; b.classList.remove("on"); b.textContent = `⏱ ${MINUTES(+b.dataset.m)}`; return; }
+  const label = $("span", b), idle = MINUTES(+b.dataset.m);
+  const stop = (text) => { clearInterval(b._t); b._t = null; b.classList.remove("on"); label.textContent = text; b.setAttribute("aria-label", `Timer, ${idle}`); if (b._dock) { b._dock.remove(); b._dock = null; } };
+  if (b._t) return stop(idle);
   const end = Date.now() + +b.dataset.m * 60e3;
-  b.classList.add("on");
+  b.classList.add("on"); b.setAttribute("aria-label", `Stop the timer, step ${b.dataset.step}`);
   const tick = () => {
     const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-    b.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    label.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     if (!left) {
-      clearInterval(b._t); b._t = null; b.classList.remove("on"); b.textContent = "⏱ Done";
-      toast("Timer done"); if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      stop("Done");
+      toast(`Step ${b.dataset.step} timer done`); if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      return;
     }
+    const box = $("#dock"), r = b.getBoundingClientRect();
+    const away = b.isConnected && box && (r.bottom < 60 || r.top > innerHeight - 80);
+    if (away && !b._dock) {
+      b._dock = document.createElement("button");
+      b._dock.type = "button"; b._dock.className = "timer on";
+      b._dock.onclick = () => { b.scrollIntoView({ block: "center" }); b.focus({ preventScroll: true }); };
+      box.append(b._dock);
+    } else if (!away && b._dock) { b._dock.remove(); b._dock = null; }
+    if (b._dock) b._dock.textContent = `Step ${b.dataset.step} · ${label.textContent}`;
   };
-  tick(); b._t = setInterval(tick, 1000);
+  b._t = setInterval(tick, 1000); tick();
 }
 
 // The editor's rows: section headings are rows of their own here, and become each line's `section` when saved.
@@ -1248,12 +1400,12 @@ function captureHTML(cap, into = null) {
   return `${note}<div class="panel capture" id="capture">
       ${where}${replaces && !cap ? warnReplace : ""}
       <div class="actions" style="margin-top:0">
-        ${canPhoto ? `<button type="button" id="cap-photo">📷 From photo</button>` : ""}
-        <button type="button" id="cap-text">📋 From text</button></div>
+        ${canPhoto ? `<button type="button" id="cap-photo">${ic("cam")}From photo</button>` : ""}
+        <button type="button" id="cap-text">${ic("list")}From text</button></div>
       <div id="cap-photo-box" class="hidden">
         <p class="small muted">Up to ${CAP_MAX} photos of one recipe (a card, a notebook page, a printed page), in order. They are sent to
           Claude (Anthropic's API) to read; the result fills the form for you to check.</p>
-        <div class="actions"><label class="btn">📷 Take photo<input id="cap-snap" type="file" accept="image/*" capture="environment" class="vh"></label>
+        <div class="actions"><label class="btn">${ic("cam")}Take photo<input id="cap-snap" type="file" accept="image/*" capture="environment" class="vh"></label>
           <label class="btn">Choose photos<input id="cap-pick" type="file" accept="image/*" multiple class="vh"></label>
           <button type="button" class="primary" id="cap-read" disabled>Read recipe</button></div>
         <div id="cap-pages" class="scanpages hidden"></div></div>
@@ -1396,7 +1548,7 @@ async function recipeEditView(uid, params, cap = null) {
   if (!rows.step.length) rows.step.push(blankStep());
   const cancelTo = r ? `#/recipe/${r.uid}` : `#/book/${tbook ? tbook.id : house.id}`;
   const v = (k) => esc(d[k] ?? "");
-  view.innerHTML = `<a class="back" href="${cancelTo}">← ${esc(r ? r.name : tbook ? tbook.title : house.title)}</a>
+  view.innerHTML = `<a class="back" href="${cancelTo}">${ic("left")}${esc(r ? r.name : tbook ? tbook.title : house.title)}</a>
     <h1>${ordinary ? "Ingredients and steps" : r ? "Edit recipe" : tbook ? "New recipe in this book" : "New recipe"}</h1>
     ${!r || ordinary ? captureHTML(cap, into) : ""}
     <form id="rf-edit" class="redit" autocomplete="off">
@@ -1726,9 +1878,9 @@ function showCoverChoice(url) {
 async function editView(id) {
   if (!S.facets) S.facets = await api("facets");
   const b = await api("books/" + id);
-  view.innerHTML = `<a class="back" href="#/book/${id}">← ${esc(b.title)}</a><h1>Edit book</h1>
+  view.innerHTML = `<a class="back" href="#/book/${id}">${ic("left")}${esc(b.title)}</a><h1>Edit book</h1>
     <div class="panel"><div class="coverpick">${coverHTML(b)}
-      <div style="display:grid;gap:8px"><label class="btn">📷 Take cover photo<input id="cf-snap" type="file" accept="image/*" capture="environment" class="vh"></label>
+      <div style="display:grid;gap:8px"><label class="btn">${ic("cam")}Take cover photo<input id="cf-snap" type="file" accept="image/*" capture="environment" class="vh"></label>
       <label class="btn">Choose cover image<input id="cf-pick" type="file" accept="image/*" class="vh"></label>
       <button id="ol">Find matches on Open Library</button></div><div id="newcover" class="coverpick"></div></div>
       <div id="cands" class="cands"></div></div>
@@ -1779,10 +1931,10 @@ async function findMatches(form, box) {
 async function addView() {
   if (!S.facets) S.facets = await api("facets");
   const canScan = "BarcodeDetector" in window && window.isSecureContext;
-  view.innerHTML = `<h1 style="margin-top:18px">Add a book</h1>
+  view.innerHTML = `<h1>Add a book</h1>
     <div class="panel">
       <p class="small muted" style="margin-top:0">Scan the barcode on the back cover, or type the ISBN. Details and the cover are filled in for you.</p>
-      <div class="isbnrow">${canScan ? `<button class="primary" id="scan">📷 Scan barcode</button>` : ""}
+      <div class="isbnrow">${canScan ? `<button class="primary" id="scan">${ic("cam")}Scan barcode</button>` : ""}
         <input id="isbn" inputmode="numeric" placeholder="ISBN (10 or 13 digits)" aria-label="ISBN"><button id="look">Look up</button></div>
       ${!canScan ? `<p class="small muted">Barcode scanning needs Chrome on Android over HTTPS (the site's public address, not the LAN IP).</p>` : ""}
       <div id="lookres" class="small" style="margin-top:10px"></div>
@@ -1855,13 +2007,13 @@ async function scanBarcode() {
 /* ---------- index import ---------- */
 async function indexView(id) {
   const b = await api("books/" + id);
-  view.innerHTML = `<a class="back" href="#/book/${id}">← ${esc(b.title)}</a><h1>Import index</h1>
+  view.innerHTML = `<a class="back" href="#/book/${id}">${ic("left")}${esc(b.title)}</a><h1>Import index</h1>
     <div class="panel">
-      <p class="small muted" style="margin-top:0">Photograph every page of the book's index in order with <strong>📷 Take photo</strong>
+      <p class="small muted" style="margin-top:0">Photograph every page of the book's index in order with <strong>Take photo</strong>
       (or pick them all with <strong>Choose photos</strong>); the pages are read in the background and merged into one table to check
       and add in one go. Or paste the index text: Google Lens on Android can copy it from a photo. Lines without a page number
       become headings (like “Chicken”), and the lowercase or indented lines under them become sub-entries.</p>
-      <div class="actions" style="margin-top:0"><span id="photobtns"><label class="btn primary">📷 Take photo<input id="snap" type="file" accept="image/*" capture="environment" class="vh"></label>
+      <div class="actions" style="margin-top:0"><span id="photobtns"><label class="btn primary">${ic("cam")}Take photo<input id="snap" type="file" accept="image/*" capture="environment" class="vh"></label>
         <label class="btn">Choose photos<input id="photos" type="file" accept="image/*" multiple class="vh"></label></span></div>
       <div id="scanpages" class="scanpages hidden"></div>
       <div id="photostatus" class="small muted"></div>
@@ -2014,7 +2166,7 @@ async function tryView() {
   const { recipes, count } = await api("recipes?want=1&limit=500");
   const by = {};
   for (const r of recipes) (by[r.book_title] ||= { id: r.book_id, list: [] }).list.push(r);
-  view.innerHTML = `<h1 style="margin-top:18px">Want to try <span class="muted small">${count}</span></h1>
+  view.innerHTML = `<h1>Want to try <span class="muted small">${count}</span></h1>
     ${Object.entries(by).map(([t, g]) => `<div class="section-h"><h2><a href="#/book/${g.id}">${esc(t)}</a></h2></div>
       <ul class="rlist">${g.list.map((r) => `<li><div class="rn">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</div>
       ${whereHTML(r)}</li>`).join("")}</ul>`).join("") || `<div class="empty">Star recipes on a book's page to add them here.</div>`}`;
@@ -2040,7 +2192,7 @@ function bestRow(r) {
 async function bestView(which) {
   const B = BEST[which];
   const { recipes } = await api(B.api);
-  view.innerHTML = `<h1 style="margin-top:18px">${B.title} <span class="muted small">${recipes.length || ""}</span></h1>
+  view.innerHTML = `<h1>${B.title} <span class="muted small">${recipes.length || ""}</span></h1>
     <p class="small muted" style="margin-top:0">${B.intro} See also <a href="#/${B.other[0]}">${B.other[1]}</a>.</p>
     ${recipes.length ? `<ul class="rlist" id="best">${recipes.map(bestRow).join("")}</ul>` : `<div class="empty">${B.empty}</div>`}`;
   $$("#best li").forEach((li) => bindFlags(li, recipes.find((r) => r.id === +li.dataset.id)));
@@ -2053,11 +2205,11 @@ async function reviewView() {
   const rest = books.filter((b) => !b.needs_review);
   const list = (arr) => `<ul class="rlist">${arr.map((b) => `<li><div class="rn"><a href="#/book/${b.id}/edit">${esc(b.title)}</a>
     <div class="bk">${esc(byline(b))}</div><div class="small review">${esc(why(b))}</div></div></li>`).join("")}</ul>`;
-  view.innerHTML = `<h1 style="margin-top:18px">Needs review</h1>
+  view.innerHTML = `<h1>Needs review</h1>
     <p class="muted small">Open a book and use <em>Find matches on Open Library</em> to fill in the ISBN, year and cover in one step.</p>
     ${merged ? `<p class="small">Merged ${merged.n.toLocaleString()} garbled duplicate ${merged.n === 1 ? "recipe into its correctly spelled copy" : "recipes into their correctly spelled copies"} on ${esc(merged.at)}, keeping their ingredient tags, stars and notes.</p>` : ""}
     ${garbled.length ? `<div class="section-h"><h2>Recipes with garbled letters <span class="muted small">${garbled.length}</span></h2></div>
-      <p class="muted small">These were imported with “�” where accented letters were lost, and there's no correctly spelled copy to merge them into. Open the book and use ✎ to type the name in again.</p>
+      <p class="muted small">These were imported with “�” where accented letters were lost, and there's no correctly spelled copy to merge them into. Open the book and use Edit in the recipe's menu to type the name in again.</p>
       <ul class="rlist">${garbled.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}</div></div>
         <span class="pg">${r.page ? "p. " + esc(r.page) : ""}</span></li>`).join("")}</ul>` : ""}
     ${flagged.length ? `<div class="section-h"><h2>Flagged during import <span class="muted small">${flagged.length}</span></h2></div>${list(flagged)}` : ""}
@@ -2070,7 +2222,7 @@ async function reviewView() {
 async function moreView() {
   let feat = {}; try { feat = await api("features"); } catch { /* ignore */ }
   const mcpUrl = `${location.origin}/mcp`;
-  view.innerHTML = `<h1 style="margin-top:18px">More</h1>
+  view.innerHTML = `<h1>More</h1>
     <div class="panel"><h3>Import from Eat Your Books</h3>
       <p class="small muted" style="margin-top:0">Bring in your EYB Bookshelf (ISBNs, formats) and indexed recipes, then fetch covers.</p>
       <a class="btn primary" href="#/eyb">Open importer</a></div>
@@ -2116,7 +2268,7 @@ async function changesView(params) {
   const qs = (extra = {}) => new URLSearchParams(Object.entries({ ...f, ...extra }).filter(([, v]) => v)).toString();
   let d = await api("changes?" + qs({ limit: 60 }));
   const rows = [...d.changes];
-  view.innerHTML = `<a class="back" href="#/more">← More</a><h1>Recent changes</h1>
+  view.innerHTML = `<a class="back" href="#/more">${ic("left")}More</a><h1>Recent changes</h1>
     <p class="small muted" style="margin-top:0">Edits, imports and merges from the last ${d.keep_days > 0 ? d.keep_days + " days" : "while"}, newest first. Undo puts back what a change replaced, or brings back what it deleted with its original ids, so Dinner Log's links match again. <strong>Photos and covers aren't part of it:</strong> a deleted photo or cover is gone for good. An undo is refused if the row was changed again since; undo the later change first.</p>
     <div class="controls"><select id="ch-book" aria-label="Book"><option value="">All books</option>${d.books.map((b) => `<option value="${esc(b.uid)}" ${b.uid === f.book ? "selected" : ""}>${esc(b.title)}</option>`).join("")}</select>
       <select id="ch-actor" aria-label="Who"><option value="">Everyone</option>${d.actors.map((a) => `<option ${a === f.actor ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
@@ -2414,7 +2566,7 @@ async function wishDialog(b) {
 
 /* ---------- Eat Your Books import ---------- */
 async function eybView() {
-  view.innerHTML = `<a class="back" href="#/more">← More</a><h1>Import from Eat Your Books</h1>
+  view.innerHTML = `<a class="back" href="#/more">${ic("left")}More</a><h1>Import from Eat Your Books</h1>
     <div class="panel"><ol class="small steps">
       <li><strong>Bookshelf:</strong> on EYB, My Bookshelf → Export (CSV). Matches your books by ISBN and title, fills in ISBNs and formats, and adds books you don't have here yet.</li>
       <li><strong>Recipes:</strong> EYB's recipe CSV exports, one page at a time or combined into a single file. Recipes already here are skipped, so overlapping files are fine.</li>
@@ -2643,48 +2795,45 @@ async function eybView() {
 }
 
 /* ---------- what should we cook ---------- */
-const COOK_MODES = [["new", "Never made"], ["stale", "Not lately"], ["want", "Want to try"], ["neglected", "From a neglected book"], ["any", "Any"]];
+const COOK_MODES = [["any", "Any"], ["new", "Never made"], ["stale", "Not lately"], ["want", "Want to try"], ["neglected", "From a neglected book"]];
 const COOK_EMPTY = {
   new: "Everything that fits has been made.", stale: "Nothing you've made is overdue. Try Any or Never made.",
-  want: "Nothing starred and unmade fits. Star recipes (☆) on a book's page to fill this list.", any: "Nothing fits.",
+  want: "Nothing starred and unmade fits. Star recipes on a book's page to fill this list.", any: "Nothing fits.",
   neglected: "No cookbook is overdue: every one with an index has been cooked from in the past year.",
 };
 const newSeed = () => Math.random().toString(36).slice(2, 10);
 S.cook = { mode: "any", cuisine: "", ing: ["", ""], seed: newSeed() };
 async function cookView() {
-  if (!S.facets) S.facets = await api("facets");
-  if (!S.ingredients) { try { S.ingredients = (await api("ingredients")).ingredients.filter((i) => i.n && !i.hint); } catch { S.ingredients = []; } }
-  const c = S.cook, f = S.facets;
-  view.innerHTML = `<h1 style="margin-top:18px">What should we cook?</h1>
-    <form class="cookbar" id="cook-form" autocomplete="off">
-      <div class="cook-ings">
-        <input id="ci0" type="search" list="dl-cook-ing" placeholder="An ingredient" aria-label="Ingredient" enterkeyhint="search" value="${esc(c.ing[0])}">
-        <input id="ci1" type="search" list="dl-cook-ing" placeholder="…and another (optional)" aria-label="Second ingredient" enterkeyhint="search" value="${esc(c.ing[1])}">
-      </div>
+  const [f] = await Promise.all([loadFacets(), loadIngredients()]);
+  if (!document.body.classList.contains("s-cook")) return;   // left before it loaded
+  const c = S.cook;
+  $("#rail").innerHTML = `<form class="cookbar" id="cook-form" autocomplete="off">
+      <input id="ci0" type="search" list="dl-cook-ing" placeholder="An ingredient" aria-label="Ingredient" enterkeyhint="search" value="${esc(c.ing[0])}">
+      <input id="ci1" type="search" list="dl-cook-ing" placeholder="And another" aria-label="Second ingredient (optional)" enterkeyhint="search" value="${esc(c.ing[1])}">
       <datalist id="dl-cook-ing">${S.ingredients.map((i) => `<option value="${esc(i.name)}">`).join("")}</datalist>
       <div class="seg" role="group" aria-label="Which recipes">${COOK_MODES.map(([k, t]) =>
         `<button type="button" data-m="${k}" aria-pressed="${c.mode === k}" class="${c.mode === k ? "on" : ""}">${t}</button>`).join("")}</div>
       <div class="cook-row">
         <select id="cc" aria-label="Cuisine"><option value="">Any cuisine</option>${f.cuisines.map((x) =>
           `<option value="${esc(x.name)}" ${x.name === c.cuisine ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-        <button type="button" class="primary" id="shuffle">↻ Shuffle</button>
+        <button type="button" class="primary" id="shuffle">${ic("shuf")}Shuffle</button>
       </div>
-    </form>
-    <p class="small muted" id="cook-note"></p>
+    </form>`;
+  view.innerHTML = `<h1>What should we cook?</h1>
+    <p class="muted" id="cook-note" role="status"></p>
     <ul class="cooklist" id="cook-list"></ul>
     <div class="actions hidden" id="cook-more"><button type="button" id="cook-more-btn">Show more</button></div>`;
   const card = (x) => `<li><a class="idea cook" href="${x.house ? `#/recipe/${esc(x.uid)}` : `#/book/${x.book_id}?recipe=${x.id}`}">
-      ${x.photo ? `<img class="cthumb" loading="lazy" src="${esc(x.photo)}" alt="">` : ""}
       <div class="cbody">
-        <div class="ib">${esc(x.book_title)}${x.page ? ` · p. ${esc(x.page)}` : x.url ? " · website" : ""}</div>
-        <div class="in">${x.heading ? `<span class="rh">${esc(x.heading)} · </span>` : ""}${esc(x.name)}</div>
-        <div class="extra">${[x.starred ? `<span class="star">★ want to try</span>` : "",
+        <div class="in">${esc(x.name)}</div>
+        <div class="ib">${x.house ? `<span class="pg house">Recipe</span>` : x.page ? `<span class="pg">p. ${esc(x.page)}</span>` : x.url ? `<span class="pg web">Website</span>` : ""}<span>${esc(x.book_title)}</span>${awayHTML({ status: x.book_status })}</div>
+        ${x.heading ? `<div class="rh">${esc(x.heading)}</div>` : ""}
+        <div class="extra">${[x.starred ? `<span class="star">want to try</span>` : "",
           x.times_made ? `made ${x.times_made}×${x.last_made || x.last_made_label ? `, last ${lastText(x.last_made, x.last_made_label)}` : ""}`
             : x.last_made ? `made ${lastText(x.last_made, x.last_made_label)}` : "never made",
           x.best_rating != null ? `<span class="rating">${num(x.best_rating)}/10</span>` : "",
-          x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : "",
-          x.book_status === "out" || x.book_status === "loaned" ? "book is off the shelf" : ""].filter(Boolean).join(" · ")}</div>
-      </div></a></li>`;
+          x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : ""].filter(Boolean).join(" · ")}</div>
+      </div>${x.photo ? `<img class="cthumb" loading="lazy" src="${esc(x.photo)}" alt="">` : ""}</a></li>`;
   let seq = 0, next = null;
   const load = async (more = false) => {
     const mine = ++seq;
@@ -2751,7 +2900,7 @@ async function statsView() {
   let allBooks = null;
   const missing = (k) => s.missing[k] ? `${s.missing[k]} book${s.missing[k] === 1 ? " has" : "s have"} no ${k === "year" ? "publication year" : k} recorded` : "";
   const note = (k) => s.missing[k] ? `<p class="small muted" style="margin-top:0">${missing(k)}.</p>` : "";
-  view.innerHTML = `<h1 style="margin-top:18px">Stats</h1>
+  view.innerHTML = `<h1>Stats</h1>
     <div class="tiles">
       <div class="tile"><div class="tv">${s.books}</div><div class="tk">cookbooks</div></div>
       <div class="tile"><div class="tv">${s.recipes.toLocaleString()}</div><div class="tk">recipes indexed${s.books_indexed ? ` from ${s.books_indexed} indexes` : ""}</div></div>
@@ -2838,7 +2987,7 @@ async function linksView() {
   const prefill = S.shared ? S.shared.text : "";
   const shareTitle = S.shared ? sharedTitle(S.shared.title) : "";
   S.shared = null;
-  view.innerHTML = `<h1 style="margin-top:18px">Recipes from websites</h1>
+  view.innerHTML = `<h1>Recipes from websites</h1>
     <p class="muted small">Paste links to recipes from NYT Cooking, Serious Eats or other sites: one or many, in any text. Each is saved with its name and link under its website, like a cookbook's index, and opens on the site where you're signed in. Nothing is downloaded from the site, so the name comes from the link: check it below.</p>
     <div class="panel"><textarea id="lt" rows="6" aria-label="Recipe links" placeholder="https://cooking.nytimes.com/recipes/1017256-french-onion-soup">${esc(prefill)}</textarea>
       <div class="actions"><button class="primary" id="lp">Preview</button></div><div id="lres"></div></div>

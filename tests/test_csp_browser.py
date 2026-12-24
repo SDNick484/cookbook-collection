@@ -371,9 +371,10 @@ def test_editor_insights_screens(w, server, book):
     assert c.put(f"/admin/api/recipes/{rid}", json={"last_made": "2026-01-05"}).status_code == 200   # one of two made
     w.goto(f"{server}/admin#/")
     card = w.page.locator("a.card", has_text="CSP Test Kitchen")
-    card.locator(".prog .pt", has_text="made 1 of 2").wait_for()
+    card.locator(".prog .pt", has_text="1 made").wait_for()
+    assert card.locator(".prog").text_content() == "1 made"   # no total beside it, on purpose
     w.page.goto(f"{server}/admin#/book/{book}")
-    w.page.locator(".book .prog .pt", has_text="made 1 of 2").wait_for()
+    w.page.locator(".book .prog .pt", has_text="1 made").wait_for()
     shown = lambda: w.page.locator("#rl li:not(.hidden)")
     assert shown().count() == 2
     w.page.locator(".mf button", has_text="Not yet made").click()

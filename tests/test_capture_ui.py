@@ -132,6 +132,7 @@ def test_a_recipe_that_has_details_says_that_saving_replaces_them(server, page, 
 
 def test_the_book_page_starts_a_new_recipe_from_text(server, page, recipe):
     page.goto(f"{server}/admin#/book/{recipe['book']}")
+    page.locator("#bmore").click()
     page.locator("#addcap").click()
     page.locator("#capture").wait_for()
     assert "new recipe in" in page.inner_text("#cap-into")

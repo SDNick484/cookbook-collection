@@ -78,7 +78,9 @@ def row(sql, *args):
 
 def test_the_book_pages_edit_dialog_leads_to_the_recipe_page_and_the_editor(server, page, recipe):
     page.goto(f"{server}/admin#/book/{recipe['book']}")
-    page.locator("#rl li", has_text="Browser Pot Roast").locator(".edit").click()
+    row = page.locator("#rl li", has_text="Browser Pot Roast")
+    row.locator("button.more").click()
+    row.locator(".edit").click()
     page.locator("#rdetails", has_text="Add ingredients and steps").click()
     page.locator("#redit").click()
     page.locator("#rname").wait_for()

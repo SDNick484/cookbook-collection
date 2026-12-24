@@ -93,12 +93,15 @@ def data():
     return {"book": bid, "recipe": house["uid"]}
 
 
-def undersized(browser, url, ready):
+def undersized(browser, url, ready, tap=None):
     page = browser.new_page(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
     try:
         page.goto(url)
         page.locator(ready).first.wait_for()
         page.wait_for_load_state("networkidle")
+        if tap:
+            page.locator(tap).first.click()
+            page.locator(".menu:popover-open").wait_for()
         return page.evaluate(UNDERSIZED, MIN)
     finally:
         page.close()
@@ -106,9 +109,18 @@ def undersized(browser, url, ready):
 
 @pytest.mark.parametrize("view", ["/", "/admin"])
 def test_book_page_controls_are_44px(browser, server, data, view):
-    ready = "#rl .acts .edit" if view == "/admin" else "#rl li"
+    ready = "#rl .acts .more" if view == "/admin" else "#rl li"
     small = undersized(browser, f"{server}{view}#/book/{data['book']}", ready)
     assert not small, f"{view} book page: controls under {MIN}px at 360px wide:\n" + "\n".join(small)
+
+
+@pytest.mark.parametrize("menu", ["#rl .more", "#bmore", "#menu-btn"])
+def test_open_menus_are_44px(browser, server, data, menu):
+    c = A.app.test_client()   # a set star and heart show on the row too
+    rid = c.get(f"/admin/api/books/{data['book']}").json["recipes"][0]["id"]
+    assert c.put(f"/admin/api/recipes/{rid}", json={"want_to_try": True, "favorite": True}).status_code == 200
+    small = undersized(browser, f"{server}/admin#/book/{data['book']}", "#rl .acts .more", menu)
+    assert not small, f"{menu}: controls under {MIN}px at 360px wide:\n" + "\n".join(small)
 
 
 @pytest.mark.parametrize("view", ["/", "/admin"])

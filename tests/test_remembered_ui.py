@@ -131,7 +131,7 @@ def test_stats_show_the_range(server, page, book):
     assert f"last {RANGE}" in lapsed.inner_text()                # cooked only long ago, so it has gone quiet
 
 
-# --------------------------------------------------------------------------- the ↺ panel on a book page
+# --------------------------------------------------------------------------- "Made before" in a row's menu
 @pytest.fixture()
 def fresh():
     """A cookbook with two recipes and no cookings of either."""
@@ -156,6 +156,7 @@ def entries_of(rid):
 def open_panel(page, server, bid, rid):
     page.goto(f"{server}/admin#/book/{bid}")
     row = page.locator(f'#rl li[data-id="{rid}"]')
+    row.locator("button.more").click()
     row.locator("button.mb").click()
     panel = row.locator(".mbp")
     panel.wait_for()
@@ -218,10 +219,12 @@ def test_one_panel_open(server, page, fresh):
     bid, (first, second) = fresh
     row1, _ = open_panel(page, server, bid, first)
     row2 = page.locator(f'#rl li[data-id="{second}"]')
+    row2.locator("button.more").click()
     row2.locator("button.mb").click()
     row2.locator(".mbp").wait_for()
     assert page.locator(".mbp").count() == 1
     assert row1.locator("button.mb").get_attribute("aria-expanded") == "false"
+    row2.locator("button.more").click()
     row2.locator("button.mb").click()                      # the same button again closes it
     assert page.locator(".mbp").count() == 0
 
@@ -252,6 +255,7 @@ def test_panel_controls_are_44px_on_a_phone(server, browser, book):
     pg = browser.new_page(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
     try:
         pg.goto(f"{server}/admin#/book/{bid}")
+        pg.locator(f'#rl li[data-id="{rid}"] button.more').click()
         pg.locator(f'#rl li[data-id="{rid}"] button.mb').click()
         pg.locator(".mbp .mbe").wait_for()
         small = pg.evaluate("""() => [...document.querySelectorAll('.mbp button:not([hidden]), .mbp [role=slider]')]

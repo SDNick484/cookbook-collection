@@ -155,7 +155,8 @@ def test_recipe_delete_error_shows_toast(browser, server, book):
     page, _ = open_admin(browser, server, f"#/book/{book}", {
         ("DELETE", "**/admin/api/recipes/*"): fail(500, "Recipe delete exploded"),
     })
-    page.wait_for_selector("#rl li .edit")
+    page.wait_for_selector("#rl li .more")
+    page.click("#rl li .more")
     page.click("#rl li .edit")
     page.wait_for_selector("dialog[open] #del")
     page.click("dialog[open] #del")

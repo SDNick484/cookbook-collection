@@ -497,30 +497,40 @@ on the Wanted list (the check on save runs at once), or run `/etc/periodic/daily
 - The search index stores folded text, using a `fold()` SQL function the app registers on every connection. It's rebuilt on each start. Edit recipes through the app rather than the `sqlite3` command line, which doesn't have `fold()`.
 
 ## Book ratings
-Editors can give each book an overall rating of 0–5 stars, in half stars.
-- On a book's page, tap the left half of a star for a half star or the right half for a whole one. The arrow keys also change it, and **Clear** removes it.
+Ratings, of books and of recipes, are out of 10 stars in half stars. Editors can give each book an overall one.
+- On a book's page, tap or slide to the left half of a star for a half star or the right half for a whole one. The arrow keys also change it, and **Clear** removes it.
+- Book ratings were out of 5 before; the upgrade doubles them once, in the catalog and in Recent changes.
 - The **Edit book** form has the same rating as a menu.
 - Ratings appear on the catalog cards, and **Top rated** sorts by them, with unrated books last. Like recipe ratings, they're visible only to editors, not the public catalog.
 - The rating is also in the CSV export and in the private MCP's book results.
 
+## Light and dark
+The app follows the device's light or dark setting. The **System / Light / Dark** switch, at the foot of the sidebar (on a phone, the foot of the catalog) and on **More**, overrides it for that browser.
+
 ## Favorites and highly rated recipes
 Two editor-only lists under **More → Lists**, for when you want a dish you know turns out well.
 - **Favorites** (`/admin#/favorites`) holds only the recipes an editor marked with ♥. Tap the heart beside a recipe on its book's page or in an Ask answer (on a phone, **Favorite** in the recipe's **…** menu), or tick **Favorite** in the recipe's edit dialog. A good rating never adds a dish here on its own, so a 9/10 cassoulet that's too much work for a weeknight can stay off it.
-- **Highly rated** (`/admin#/rated`) is every recipe with an average rating of 8 or more, favorite or not. The average is taken over the Dinner Log ratings matched to the recipe and any made-before ratings, or the rating typed on the recipe when there are none of those, so a dish that scored 9 once and 6 twice is left out. Tap ♡ on a row to make it a favorite. Stats → **Best-rated recipes** links to it.
+- **Highly rated** (`/admin#/rated`) is every recipe rated 8 or more, favorite or not. That is the rating you gave the recipe or, until it has one, the average of the Dinner Log ratings matched to it and any made-before ratings, so an unrated dish that scored 9 once and 6 twice is left out. Tap ♡ on a row to make it a favorite. Stats → **Best-rated recipes** links to it.
 - Both lists are sorted best first: by rating, then by times made (favorites with no rating come last). Each row shows the book, the page, how often and when it was last made; tapping it opens the book at that recipe.
 - ♥ is separate from ★ (want to try), and the Cook page's **Old favorites**, Dinner Log's picker and the MCP still go by rating alone. It's in Recent changes (with undo) and the JSON export, and never in the public catalog or the public MCP.
 
+## Rating recipes and cooked before
+Each recipe on a book's page has its stars and its cooked-before ranges on the row, for editors. One tap saves; there is no dialog.
+- **Stars:** tap or slide, left half of a star for a half. **✕** clears it. This is your overall rating of the recipe, and it outranks the average of its cookings everywhere (Highly rated, Best-rated recipes, Old favorites, and Dinner Log's picker). Until you give one, the row shows that average as muted stars (*7 avg*).
+- **Cooked** ranges: tap one to record a cooking, tap it again to take it away (see below).
+- In an Ask answer, **Rate or mark as cooked** in the recipe's **…** menu opens the same two under the row.
+
 ## Made before
 For dishes you remember cooking before Dinner Log, or without logging it, when the exact date is long gone. Editors only.
-- On a book's page, open a recipe's **…** menu and tap **Made before**. A small panel opens under it (one at a time). Pick a range, pick stars if you want to, and **Save**. The panel stays open, showing what is now recorded, and the row's "made" line updates without reloading.
-- The ranges are **Past year**, **1–2 yrs**, **2–5 yrs**, **5–10 yrs**, **10+ yrs**, and **Don't know**. The rating is optional, in half stars (stored as 1 to 10, Dinner Log's scale, so 3½ stars is 7), and counts toward the recipe's average the same way a Dinner Log rating does.
-- A recipe can have several: "5–10 yrs ago, and again in the past year" is two entries. The panel lists them newest first, and **✕** removes one. There is no editing in place: remove it and add it again.
+- On a book's page, tap a range beside **Cooked** on the recipe's row. It lights up, and the row's "made" line updates without reloading.
+- The ranges are **<1y**, **1–2y**, **2–5y**, **5–10y**, **10+y**, and **?** (don't know). An entry can carry its own rating out of 10 (older ones do, and the MCP and API can still add one), which counts toward the recipe's average the same way a Dinner Log rating does.
+- A recipe can have several: "5–10 yrs ago, and again in the past year" is two taps. A range with more than one says so (*2–5y ×2*), and a tap takes the newest away. An entry is lit under the range it falls in today.
 - **They count as cooking history everywhere.** A recipe made before is *made* (so it leaves **Never made**), adds to *times made* and to a book's *12 made*, keeps a book out of *never cooked* and, when the cooking was recent, out of *not cooked from in a year*, and its rating counts toward **Highly rated** and the Cook page's suggestions. Dinner Log's Pick for tonight counts them for the same things, but it is sent only real, dated dinners as "last cooked".
 - **No made-up dates.** A range is not a date, so wherever a last-cooked date would show and the latest cooking is one of these, you see the range instead, such as *last 2–5 yrs ago*. It is worked out from the day you saved it, so an entry saved as 2–5 yrs reads 5–10 yrs when enough years have gone by. *Don't know* counts as made but never as the last time. The Cook page, Favorites, Highly rated, Shelf check, the book page, and the MCP all do this.
 - **Private and local.** The public catalog and the public MCP never see them, not even in a count. They are never sent to Dinner Log or stored there (a Dinner Log pull leaves them alone), and the dinners-per-month chart and Dinner Log's matching screens still count only real dinners.
-- **Undo and backups:** adding or removing one is in **More → Recent changes** (*remembered making it, 2–5 yrs ago*), with undo, and undoing a deleted recipe brings its entries back. The JSON export carries them as `made_before` on each recipe that has any (the export `version` is unchanged), and the importer restores them: a merge adds the ones a recipe doesn't already have, and `--replace` makes them the file's.
-- **MCP:** the write tool `log_made_before` takes `recipe_id` or `recipe_uid`, `when` (`past_year`, `1_2_years`, `2_5_years`, `5_10_years`, `over_10_years`, or `unknown`) and an optional `rating` of 1 to 10. Like the other write tools it needs `MCP_WRITE=1` and a token in the header. Results show the range ("2–5 yrs ago") where they used to show a last-cooked date.
-- **API:** `GET`, `POST` (`{when, stars}`) on `/admin/api/recipes/<id>/made-before`, and `DELETE /admin/api/recipes/<id>/made-before/<entry id>`. All three are editor-only.
+- **Undo and backups:** adding or removing one is in **More → Recent changes** (*remembered making it, 2–5 yrs ago*), with undo, and undoing a deleted recipe brings its entries back. The JSON export carries them as `made_before` on each recipe that has any, and the importer restores them: a merge adds the ones a recipe doesn't already have, and `--replace` makes them the file's.
+- **MCP:** the write tool `log_made_before` takes `recipe_id` or `recipe_uid`, `when` (`past_year`, `1_2_years`, `2_5_years`, `5_10_years`, `over_10_years`, or `unknown`) and an optional `rating` of 0.5 to 10. Like the other write tools it needs `MCP_WRITE=1` and a token in the header. Results show the range ("2–5 yrs ago") where they used to show a last-cooked date.
+- **API:** `GET`, `POST` (`{when, stars}`, stars 0.5 to 10 or left out) on `/admin/api/recipes/<id>/made-before`, and `DELETE /admin/api/recipes/<id>/made-before/<entry id>`. All three are editor-only.
 
 ## Digital copies
 Editors can mark a book as one they hold as a file: **PDF**, **EPUB**, or **Kindle**. Leave it as **None** for a book with no file.
@@ -588,7 +598,7 @@ Where each book lives is a tree of locations of any depth: room › area › she
 ## MCP (use the catalog from Claude)
 - `https://cookbooks.example.com/mcp` is public and read-only: search books and recipes, get a book with its index, get a recipe (`get_recipe`). It sees only books visible to everyone.
 - An `Authorization: Bearer <MCP_TOKEN>` header on `/mcp` adds the private read tools: ratings, cooking history, `suggest_recipes` (modes `want`, `untried`, `neglected`, `favorites`) and `cooking_stats` (including `shelf_check`: books cooked from before but not in a year, capped at 25 with `lapsed_total`, the most-cooked books with no rating, and index coverage). Clients that can only take a URL can use `https://cookbooks.example.com/mcp/<MCP_TOKEN>` for the same read-only view.
-- The write tools, `set_want_to_try`, `log_made_before` (records a cooking from some while ago as a range such as *2–5 yrs ago*, with an optional 1 to 10 rating) and `update_book` (sets a book's cuisine and adds or removes tags, nothing else), are **off** by default. `MCP_WRITE=1` turns them on, and only for a token sent in the header; a token in the URL is always read-only, whatever `MCP_WRITE` says. Ask never gets the write tools either way.
+- The write tools, `set_want_to_try`, `log_made_before` (records a cooking from some while ago as a range such as *2–5 yrs ago*, with an optional rating of 0.5 to 10) and `update_book` (sets a book's cuisine and adds or removes tags, nothing else), are **off** by default. `MCP_WRITE=1` turns them on, and only for a token sent in the header; a token in the URL is always read-only, whatever `MCP_WRITE` says. Ask never gets the write tools either way.
 - `MCP_URL_TOKEN=0` refuses the URL form altogether (404), so the token only works in the header. The default, `1`, keeps it for clients that need it.
 - The token is generated on install and lives in `/etc/conf.d/cookbooks` as `MCP_TOKEN`; the installer doesn't print it. Treat it like a password.
 - **Rotating the token without downtime:** `MCP_TOKEN` may hold several tokens, comma separated. Add the new one (`MCP_TOKEN="old,new"`), restart, move each client to the new one, then remove the old one and restart again. Each is checked in constant time.

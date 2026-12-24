@@ -626,15 +626,18 @@ def test_stats_recipe_count_matches_owned_cookbooks(c):
 
 
 def test_top_recipes_average_ignores_unrated_cooked_meals(c, dl):
-    """A recipe's cooked average uses only the cooked ratings; the static recipe rating fills in only when none exist."""
+    """A recipe's cooked average uses only the cooked ratings; the rating set on the recipe outranks it."""
     today = date.today().isoformat()
     book = c.post("/admin/api/books", json={"title": "Stats Cook Test", "authors": ["A"]}).json["id"]
-    c.post(f"/admin/api/books/{book}/recipes", json={"name": "Stats Pie Fix", "page": "77", "rating": 6})
+    c.post(f"/admin/api/books/{book}/recipes", json={"name": "Stats Pie Fix", "page": "77"})
     dl(today, "Stats Pie Fix", title="Stats Cook Test", detail="77", rating=9)
     dl(today, "Stats Pie Fix again", title="Stats Cook Test", detail="77", rating=None)
     s = c.get("/admin/api/stats").json
     row = next(r for r in s["top_recipes"] if r["name"] == "Stats Pie Fix")
     assert row["avg"] == 9.0
+    c.put(f"/admin/api/recipes/{row['id']}", json={"rating": 7.5})
+    row = next(r for r in c.get("/admin/api/stats").json["top_recipes"] if r["name"] == "Stats Pie Fix")
+    assert row["avg"] == 7.5
 
 
 # ------------------------------------------------------------ photo index jobs and deleted books

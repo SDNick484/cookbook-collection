@@ -200,6 +200,8 @@ def fields(kind, s):
 def fingerprint(kind, s):
     """A short hash of what an editor can change on the row (not the volatile fields): equal fingerprints, same row."""
     f = {k: v for k, v in fields(kind, s).items() if k not in VOLATILE[kind]}
+    if kind == "book" and f.get("rating") is not None:  # hashed out of 5, as it was before app.migrate_book_ratings
+        f["rating"] = f["rating"] / 2
     if kind == "book":  # columns added after a change was recorded (wanted.py): unset, they aren't a change
         import wanted
         f = {k: v for k, v in f.items() if not (k in wanted.COLS and v == wanted.UNSET.get(k))

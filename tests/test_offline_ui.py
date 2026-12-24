@@ -127,7 +127,7 @@ def test_worker_is_served_fresh_and_only_from_the_root():
 
 
 def test_a_new_release_is_a_new_worker(tmp_path):
-    for n in ("index.html", "app.js", "style.css", "sw.js"):
+    for n in ("index.html", "sw.js", *A.ASSET_FILES):
         (tmp_path / n).write_bytes((A.APP_DIR / "static" / n).read_bytes())
     body, _, hashes = A.render_index(tmp_path)
     before = A.render_service_worker(tmp_path, "e1", hashes)

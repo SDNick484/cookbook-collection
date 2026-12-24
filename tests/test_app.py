@@ -190,9 +190,9 @@ def test_update_upload_and_delete(c):
 def test_book_rating(c):
     bid = c.post("/admin/api/books", json={"title": "Rated Book", "rating": "4.5"}).json["id"]
     assert c.get(f"/admin/api/books/{bid}").json["rating"] == 4.5
-    for v in (0, 0.5, 5, "3"):
+    for v in (0, 0.5, 10, "3"):
         assert c.put(f"/admin/api/books/{bid}", json={"rating": v}).json["rating"] == float(v)
-    for bad in (5.5, -0.5, 3.3, "lots", "nan"):
+    for bad in (10.5, -0.5, 3.3, "lots", "nan"):
         assert c.put(f"/admin/api/books/{bid}", json={"rating": bad}).status_code == 400
     assert c.get(f"/admin/api/books/{bid}").json["rating"] == 3
     # editors only

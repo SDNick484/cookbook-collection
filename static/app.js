@@ -195,6 +195,14 @@ const loadFacets = () => once("facets", () => api("facets"));
 const loadIngredients = () => once("ingredients", () => api("ingredients").then((r) => r.ingredients.filter((i) => i.n && !i.hint), () => []));
 const ingButtons = () => S.ingredients.map((i) =>
   `<button type="button" class="ing ${i.name === S.ingredient ? "on" : ""}" data-ing="${esc(i.name)}" aria-pressed="${i.name === S.ingredient}">${esc(i.name)} <span>${i.n.toLocaleString()}</span></button>`).join("");
+// System, Light or Dark (theme.js does the work), in the footer and on More.
+const themeHTML = () => `<div class="seg themes" role="group" aria-label="Colors">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, t]) =>
+  `<button type="button" data-pick-theme="${k}" aria-pressed="${theme.get() === k}" class="${theme.get() === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-pick-theme]"); if (b) theme.set(b.dataset.pickTheme); });
+document.addEventListener("themechange", () => $$("[data-pick-theme]").forEach((b) => {
+  const on = b.dataset.pickTheme === theme.get();
+  b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+}));
 const footText = () => `${S.facets.stats.books} cookbooks · ${S.facets.stats.recipes.toLocaleString()} recipes indexed`;
 // Beside every page but Cook (which puts its own form here) and the recipe page (which has no rail).
 async function renderRail(screen) {
@@ -202,7 +210,7 @@ async function renderRail(screen) {
   if (screen !== "page") { el.innerHTML = ""; return; }
   try { await Promise.all([loadFacets(), loadIngredients()]); } catch { return; }   // the page itself says what went wrong
   if (!document.body.classList.contains("s-page")) return;
-  el.innerHTML = `${S.ingredients.length ? `<h2 class="gt">What do you have?</h2><div class="inglist" role="group" aria-label="Recipes by ingredient">${ingButtons()}</div>` : ""}<p class="foot">${footText()}</p>`;
+  el.innerHTML = `${S.ingredients.length ? `<h2 class="gt">What do you have?</h2><div class="inglist" role="group" aria-label="Recipes by ingredient">${ingButtons()}</div>` : ""}<div class="foot">${footText()}${themeHTML()}</div>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".ing[data-ing]");
@@ -331,7 +339,7 @@ async function homeView() {
     <p class="summary" id="summary" role="status"></p>
     <div id="recipes"></div>
     <div class="grid" id="grid"></div>
-    <footer class="foot">${footText()}</footer>`;
+    <footer class="foot">${footText()}${themeHTML()}</footer>`;
   // The filters: each pill is a real <select> lying over its own label, with an × once it is set.
   const drawPills = () => {
     const had = document.activeElement && document.activeElement.closest("#pills") ? document.activeElement.id : "";
@@ -445,35 +453,52 @@ const lastText = (day, label) => label || fmtDay(day);
 const FOLD_EXTRA = { æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss" };
 const fold = (s) => (s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[æœøłđðþıß]/g, (c) => FOLD_EXTRA[c]);
 const num = (x) => (+x % 1 ? (+x).toFixed(1) : String(Math.round(+x)));
-// Book rating, 0–5 in half stars: outline stars with a filled layer clipped to the rating.
+// Ratings, of books and of recipes: 0.5–10 stars in half stars.
 const starLabel = (v) => v == null ? "Not rated" : `${num(v)} star${v === 1 ? "" : "s"}`;
-const starsHTML = (v, cls = "") => `<span class="stars ${cls}" role="img" title="${starLabel(v)}" aria-label="${starLabel(v)}">
-  <span class="on" style="width:${(v || 0) * 20}%">★★★★★</span>☆☆☆☆☆</span>`;
-function rateWidget(el, value, save) {
-  const stars = $(".stars", el), on = $(".on", stars), txt = $(".ratev", el);
-  const show = (v) => { on.style.width = (v || 0) * 20 + "%"; };
-  const set = async (v) => {
-    if (v === value) return;
-    try { await save(v); } catch (err) { toast(err.message); show(value); return; }
-    value = v; show(v); txt.textContent = v == null ? "Not rated" : num(v);
-    stars.setAttribute("aria-valuenow", v ?? 0); stars.setAttribute("aria-valuetext", starLabel(v));
-    $(".clear", el).hidden = v == null;
+const sliderHTML = (label) => `<span class="stars" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="10"><i></i></span>`;
+// Makes the .stars slider, .ratev text and .clear button inside `el` work. Every change is saved at once; changes made
+// while a save is on its way wait for it, and only the last of them is sent. `avg` gives a number to show, muted, while
+// there is no rating; `none` is the text when there is nothing to show. refresh() redraws after that average changed.
+function rateWidget(el, value, save, { avg = () => null, none = "Not rated" } = {}) {
+  const stars = $(".stars", el), txt = $(".ratev", el), clear = $(".clear", el);
+  let want = value, saving = false, down = false;
+  const show = (v) => {
+    const a = v == null ? avg() : null;
+    stars.classList.toggle("avg", a != null);
+    $("i", stars).style.setProperty("--v", (v ?? a ?? 0) * 10 + "%");
+    txt.textContent = v != null ? num(v) : a != null ? `${num(a)} avg` : none;
+    stars.setAttribute("aria-valuenow", v ?? 0);
+    stars.setAttribute("aria-valuetext", a != null ? `Not rated, ${num(a)} on average` : starLabel(v));
+    clear.hidden = v == null;
   };
-  // Left half of a star = half star, right half = whole star.
-  const at = (e) => { const r = stars.getBoundingClientRect(); return Math.min(5, Math.max(0.5, Math.ceil((e.clientX - r.left) / r.width * 10) / 2)); };
+  const set = async (v) => {
+    want = v; show(v);
+    if (saving) return;
+    saving = true;
+    try { while (want !== value) { const v1 = want; await save(v1); value = v1; } }
+    catch (err) { toast(err.message); want = value; }
+    finally { saving = false; if (!down) show(want); }
+  };
+  // Left half of a star = half star, right half = whole star. Set where the finger or button lifts, so sliding along the
+  // stars works; a touch that turns into a scroll is cancelled by the browser and sets nothing.
+  const at = (e) => { const r = stars.getBoundingClientRect(); return Math.min(10, Math.max(0.5, Math.ceil((e.clientX - r.left) / r.width * 20) / 2)); };
+  stars.onpointerdown = (e) => { if (e.button) return; down = true; stars.setPointerCapture(e.pointerId); show(at(e)); };
   stars.onpointermove = (e) => show(at(e));
-  stars.onpointerleave = () => show(value);
-  stars.onclick = (e) => set(at(e));
+  stars.onpointerup = (e) => { if (down) { down = false; set(at(e)); } };
+  stars.onpointercancel = () => { down = false; show(want); };
+  stars.onpointerleave = () => { if (!down) show(want); };
   stars.onkeydown = (e) => {
     const step = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5 }[e.key];
-    if (step) set(Math.min(5, Math.max(0, (value || 0) + step)));
-    else if (e.key === "Home") set(0);
-    else if (e.key === "End") set(5);
+    if (step) set(Math.min(10, Math.max(0.5, (want ?? Math.round((avg() ?? 0) * 2) / 2) + step)));
+    else if (e.key === "Home") set(0.5);
+    else if (e.key === "End") set(10);
     else if (e.key === "Delete" || e.key === "Backspace") set(null);
     else return;
     e.preventDefault();
   };
-  $(".clear", el).onclick = () => set(null);
+  clear.onclick = () => { set(null); stars.focus(); };
+  show(value);
+  return { refresh: () => { if (!down) show(want); } };
 }
 // "12 made". Editors only: the server sends made_count to nobody else, and only for cookbooks. No total beside it, on purpose.
 const progressHTML = (b) => ADMIN && b.made_count != null && b.recipe_count
@@ -506,16 +531,19 @@ function bindFlags(li, r) {
 }
 // A row's second line. Cookings (Dinner Log dinners and remembered ones): editors see "made 3× · last Oct 12 · 8/10"
 // (average rating); the public view gets only the count, because that is all the server sends it (PUBLIC_RECIPE_COOKED).
-function rowExtras(r) {
+// `starred`: the row has its own stars, which show the recipe's rating.
+function rowExtras(r, starred) {
   const extra = [];
   if (r.cooked_count) extra.push(`<span class="cooked">made ${r.cooked_count}×${ADMIN && r.cooked_last ? ` · last ${lastText(r.cooked_last, r.cooked_last_label)}` : ""}${ADMIN && r.cooked_avg != null ? ` · <span class="rating">${num(r.cooked_avg)}/10</span>` : ""}</span>`);
-  if (ADMIN && r.rating != null) extra.push(`<span class="rating">${num(r.rating)}/10</span>${r.cooked_count ? " (journal)" : ""}`);
+  if (ADMIN && r.rating != null && !starred) extra.push(`${r.cooked_count ? "our rating " : ""}<span class="rating">${num(r.rating)}/10</span>`);
   if (ADMIN && r.last_made) extra.push(`made ${fmtDay(r.last_made)}`);
   if (ADMIN && r.notes) extra.push(esc(r.notes));
   return extra;
 }
-function recipeRow(r) {
-  const extra = rowExtras(r);
+// `strip`: with the stars and the cooked-before ranges under the name (a book's page). Without it (Ask's answers) the
+// row's menu opens them.
+function recipeRow(r, strip) {
+  const extra = rowExtras(r, strip);
   const nph = (S.bookPhotos || []).filter((p) => p.recipe_id === r.id).length;
   return `<li data-id="${r.id}"${r.made != null ? ` data-made="${r.made ? 1 : 0}"` : ""}><div class="rn">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}
     ${extra.length ? `<div class="extra">${extra.join(" · ")}</div>` : ""}</div>
@@ -523,99 +551,89 @@ function recipeRow(r) {
     ${ADMIN ? `<span class="acts">${flagButton(r, "want")}${flagButton(r, "fav")}${menuButton("More for " + r.name)}
       <div class="menu" popover><h2>${esc(r.name)}</h2>${S.features && S.features.dinnerlog_url && S.bookTitle ? `<a class="log" target="_blank" rel="noopener"
         href="${esc(S.features.dinnerlog_url)}/new?source_type=${r.has_detail ? "original" : "cookbook"}&source_title=${encodeURIComponent(S.bookTitle)}&source_detail=${encodeURIComponent(r.page || r.url || "")}&cookbook_book_id=${r.book_id}&cookbook_recipe_id=${r.id}${uidParams(r)}&name=${encodeURIComponent(r.heading && r.name[0] === r.name[0].toLowerCase() ? r.heading + ", " + r.name : r.name)}">${ic("log")}Log in Dinner Log</a>` : ""}
-        <button type="button" aria-expanded="false" class="mb">${ic("undo")}Made before</button>
+        ${strip ? "" : `<button type="button" aria-expanded="false" class="mb">${ic("star")}Rate or mark as cooked</button>`}
         ${flagItem(r, "want")}${flagItem(r, "fav")}
         <button type="button" class="pho">${ic("cam")}${nph ? `Photos (${nph})` : "Add photos"}</button>
-        <button type="button" class="edit">${ic("pen")}Edit</button></div></span>` : ""}</li>`;
+        <button type="button" class="edit">${ic("pen")}Edit</button></div></span>${strip ? stripHTML(r) : ""}` : ""}</li>`;
 }
-/* ---------- made before: cookings remembered from before Dinner Log, with a rough range for when ---------- */
-// "Made before" in a recipe row's menu opens a panel under it (one open on the page): the remembered cookings, newest first,
-// each with ✕, and a form (a range, required, and optional half stars) that adds one. Dinner Log dinners aren't listed.
-const MB_WHEN = [["past_year", "Past year"], ["1_2_years", "1–2 yrs"], ["2_5_years", "2–5 yrs"], ["5_10_years", "5–10 yrs"],
-  ["over_10_years", "10+ yrs"], ["unknown", "Don't know"]];
-const halfStars = (s) => `${Math.floor(s) || ""}${s % 1 ? "½" : ""}★`;
+/* ---------- a recipe row's stars, and cooked before: cookings from before Dinner Log, with a rough range for when ---------- */
+// One tap each, saved at once. The stars rate the recipe overall; until it has a rating they show the average of its
+// cookings, muted. A range is lit when the recipe has a remembered cooking that falls in it today: a tap adds one, or
+// takes the newest in that range away, so "5–10 years ago, and again this year" is two taps. Dinner Log dinners aren't
+// shown here (the made line counts them). [range, on the button, in words]
+const CK_WHEN = [["past_year", "<1y", "in the past year"], ["1_2_years", "1–2y", "1–2 years ago"], ["2_5_years", "2–5y", "2–5 years ago"],
+  ["5_10_years", "5–10y", "5–10 years ago"], ["over_10_years", "10+y", "over 10 years ago"], ["unknown", "?", "don't know when"]];
+const stripHTML = (r) => `<div class="rs">
+    <div class="rate">${sliderHTML("Rating: " + r.name)}<span class="rend"><span class="ratev muted"></span>
+      <button type="button" class="link clear" title="Clear the rating" aria-label="Clear the rating" hidden>✕</button></span></div>
+    <div class="ck" role="group" aria-label="${esc("Cooked before: " + r.name)}"><span class="ckl" aria-hidden="true">Cooked</span>${CK_WHEN.map(([k, t, words]) =>
+      `<button type="button" class="ckb" data-when="${k}" aria-pressed="false" title="Cooked ${words}" aria-label="Cooked ${words}">${esc(t)}</button>`).join("")}</div></div>`;
 // The routes answer a missing recipe or entry with a plain 404 page, so api() has no message from the server for it.
 const mbApi = (path, opts, gone) => api(path, opts).catch((e) => { if (e.status === 404) e.message = gone; throw e; });
 const MB_GONE = "This recipe has been deleted. Reload the page to see the book as it is now.";
-// The row's made line (and data-made, for the Made filter) from what the server says now.
-function setRowMade(li, r, line) {
-  Object.assign(r, { cooked_count: line.cooked_count, cooked_avg: line.cooked_avg, cooked_last: line.cooked_last,
-    cooked_last_label: line.cooked_last_label, made: line.made });
-  const rn = $(".rn", li), html = rowExtras(r).join(" · ");
+const MB_ENTRY_GONE = "That one is already gone, or the recipe was deleted. Reload the page to see it as it is now.";
+// The row's second line, drawn again.
+function drawExtras(li, r) {
+  const rn = $(".rn", li), html = rowExtras(r, !!$(":scope > .rs", li)).join(" · ");
   let ex = $(":scope > .extra", rn);
   if (!html) { if (ex) ex.remove(); }
   else if (ex) ex.innerHTML = html;
   else { ex = document.createElement("div"); ex.className = "extra"; ex.innerHTML = html; rn.append(ex); }
-  if (li.dataset.made != null) li.dataset.made = line.made ? "1" : "0";
 }
-function closeMadeBefore() {
-  const open = $(".mbp");
-  if (!open) return;
-  const btn = $(".mb", open.parentElement);
-  if (btn) btn.setAttribute("aria-expanded", "false");
-  open.remove();
+function bindStrip(li, r) {
+  const rs = $(":scope > .rs", li);
+  if (!rs) return;
+  const base = `recipes/${r.id}/made-before`;
+  const rate = rateWidget($(".rate", rs), r.rating ?? null, async (v) => {
+    await mbApi("recipes/" + r.id, { method: "PUT", body: { rating: v } }, MB_GONE);
+    r.rating = v;
+  }, { avg: () => r.cooked_avg ?? null, none: "" });
+  const draw = () => $$(".ckb", rs).forEach((b) => {
+    const n = (r.made_before || []).filter((e) => e.range === b.dataset.when).length;
+    const [, text, words] = CK_WHEN.find(([k]) => k === b.dataset.when);
+    b.classList.toggle("on", n > 0); b.setAttribute("aria-pressed", n > 0);
+    b.textContent = n > 1 ? `${text} ×${n}` : text;
+    b.setAttribute("aria-label", `Cooked ${words}${n > 1 ? `, ${n} times` : ""}`);
+  });
+  // What the server says now, after a change: the ranges, the made line, data-made (the Made filter) and the average.
+  const took = ({ entries, recipe: line }) => {
+    r.made_before = entries;
+    Object.assign(r, { cooked_count: line.cooked_count, cooked_avg: line.cooked_avg, cooked_last: line.cooked_last,
+      cooked_last_label: line.cooked_last_label, made: line.made });
+    if (li.dataset.made != null) li.dataset.made = line.made ? "1" : "0";
+    drawExtras(li, r); rate.refresh(); draw();
+  };
+  const toggle = async (when) => {
+    const mine = (r.made_before || []).find((e) => e.range === when);   // newest first
+    try {
+      took(mine ? await mbApi(`${base}/${mine.id}`, { method: "DELETE" }, MB_ENTRY_GONE)
+        : await mbApi(base, { method: "POST", body: { when } }, MB_GONE));
+      if (mine && mine.stars != null) toast(`Removed, with its rating of ${num(mine.stars)}. Undo it in More → Recent changes.`);
+    } catch (e) { toast(e.message); }
+  };
+  let last = Promise.resolve();   // one at a time, so quick taps on two ranges both count
+  $$(".ckb", rs).forEach((b) => b.onclick = (e) => {
+    if (e.detail > 1) return;     // the second click of a double click would take it straight off again
+    last = last.then(() => toggle(b.dataset.when));
+  });
+  draw();
 }
+// Ask's rows: "Rate or mark as cooked" in the menu shows the same strip under the row, and hides it again.
 function bindMadeBefore(li, r) {
   const btn = $(".mb", li);
   if (!btn) return;
-  btn.onclick = () => {
-    const mine = $(":scope > .mbp", li);
-    closeMadeBefore();
-    if (!mine) madeBeforePanel(li, r, btn);
-  };
-}
-function madeBeforePanel(li, r, btn) {
-  const p = document.createElement("div");
-  p.className = "mbp";
-  p.setAttribute("role", "group");
-  p.setAttribute("aria-label", "Made before: " + r.name);
-  p.innerHTML = `<div class="mbl" role="list"></div>
-    <div class="mbq small muted">Made it before? When:</div>
-    <div class="mbc">${MB_WHEN.map(([k, label]) => `<button type="button" class="chip" data-when="${k}" aria-pressed="false">${label}</button>`).join("")}</div>
-    <div class="mbr"></div>
-    <div class="mbb"><button type="button" class="mbcancel">Cancel</button><button type="button" class="primary mbsave" disabled>Save</button></div>`;
-  li.append(p);
-  btn.setAttribute("aria-expanded", "true");
-  const base = `recipes/${r.id}/made-before`, save = $(".mbsave", p);
-  let when = null, stars = null, seq = 0;
-  // Each answer carries the whole list; one that arrives after a later request was sent is out of date.
-  const send = (path, opts, gone) => { const n = ++seq; return mbApi(path, opts, gone).then((d) => { if (n === seq) show(d); }); };
-  const drawList = (entries) => {
-    $(".mbl", p).innerHTML = entries.map((e) => `<div class="mbe" role="listitem" data-id="${e.id}">
-      <span>${esc(e.label)}${e.stars != null ? ` · <span class="rating">${halfStars(e.stars)}</span>` : ""}</span>
-      <button type="button" class="mbx" title="Remove" aria-label="Remove">✕</button></div>`).join("");
-    $$(".mbx", p).forEach((x) => x.onclick = () => busy(x, async () => {
-      await send(`${base}/${x.closest(".mbe").dataset.id}`, { method: "DELETE" },
-        "That one is already gone, or the recipe was deleted. Reload the page to see it as it is now.");
-    }));
-  };
-  const show = (d) => { if (p.isConnected) drawList(d.entries); setRowMade(li, r, d.recipe); };
-  // The form: drawn again, empty, after each save (the star slider keeps its value to itself).
-  const drawForm = () => {
-    when = null; stars = null; save.disabled = true;
-    $$(".mbc .chip", p).forEach((c) => { c.classList.remove("on"); c.setAttribute("aria-pressed", "false"); });
-    $(".mbr", p).innerHTML = `<div class="rate">
-      <span class="stars big" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5"
-        aria-valuenow="0" aria-valuetext="${starLabel(null)}"><span class="on" style="width:0%">★★★★★</span>☆☆☆☆☆</span>
-      <span class="ratev small muted">Not rated</span>
-      <button type="button" class="link clear" hidden>Clear</button></div>`;
-    rateWidget($(".rate", p), null, (v) => { stars = v || null; });
-  };
-  $$(".mbc .chip", p).forEach((c) => c.onclick = () => {
-    when = c.dataset.when;
-    $$(".mbc .chip", p).forEach((x) => { x.classList.toggle("on", x === c); x.setAttribute("aria-pressed", x === c); });
-    save.disabled = false;
+  btn.onclick = () => busy(btn, async () => {
+    const open = $(":scope > .rs", li);
+    if (open) open.remove();
+    else {
+      r.made_before = (await mbApi(`recipes/${r.id}/made-before`, {}, MB_GONE)).entries;
+      if (!li.isConnected) return;
+      li.insertAdjacentHTML("beforeend", stripHTML(r));
+      bindStrip(li, r);
+    }
+    btn.setAttribute("aria-expanded", !open);
+    drawExtras(li, r);
   });
-  $(".mbcancel", p).onclick = () => { closeMadeBefore(); ($(".more", li) || btn).focus(); };
-  save.onclick = async () => {
-    await busy(save, async () => {
-      await send(base, { method: "POST", body: { when, stars } }, MB_GONE);
-      drawForm();
-    });
-    save.disabled = !when;   // busy() gives the button back; it stays off until a range is picked again
-  };
-  drawForm();
-  send(base, {}, MB_GONE).catch((e) => { toast(e.message); if (p.isConnected) closeMadeBefore(); });
 }
 /* ---------- digital copy: add a PDF or EPUB to a book, and follow the reading of it ---------- */
 // The server reads the file in the background (a part takes about a minute), so this page sends it, then polls the
@@ -765,7 +783,7 @@ const RF_HTML = `<label class="search">${ic("search")}<input id="rf" type="searc
 const mfHTML = (b) => ADMIN && b.made_count != null && b.recipes.length ? `<div class="seg mf" role="group" aria-label="Which recipes">${[
   ["all", `All ${b.recipes.length}`], ["made", `Made ${b.made_count}`], ["todo", `Not yet made ${b.recipes.length - b.made_count}`]].map(([k, t]) =>
   `<button type="button" data-f="${k}" aria-pressed="${k === "all"}" class="${k === "all" ? "on" : ""}">${t}</button>`).join("")}</div>` : "";
-const recipesHTML = (b) => b.recipes.length ? `${hasPages(b.recipes) ? "" : `<p class="muted">${NO_PAGES}</p>`}<ul class="rlist idx${hasPages(b.recipes) ? "" : " nopg"}" id="rl">${b.recipes.map(recipeRow).join("")}</ul>`
+const recipesHTML = (b) => b.recipes.length ? `${hasPages(b.recipes) ? "" : `<p class="muted">${NO_PAGES}</p>`}<ul class="rlist idx${hasPages(b.recipes) ? "" : " nopg"}" id="rl">${b.recipes.map((r) => recipeRow(r, ADMIN)).join("")}</ul>`
   : b.kind === "house" ? `<p class="muted">No house recipes yet.${ADMIN ? " Use <em>New recipe</em> to write one down." : ""}</p>`
   : `<p class="muted">No recipes indexed for this book yet.${ADMIN ? " Use <em>Import index</em> to add the book's index." : ""}</p>`;
 const digRowValue = (b) => `<span class="dig">${DIGITAL[b.digital]}</span>${b.location_path ? "" : ` <span class="muted small">no shelf location</span>`}`;
@@ -834,10 +852,8 @@ async function bookView(id, focus) {
       <div class="bd">
         <div class="tags">${b.location_path ? `<a class="chip loclink" href="#/?location_id=${encodeURIComponent(b.location_id)}">${ic("pin")}${esc(b.location_path)}</a>` : ""}${b.cuisine ? `<a class="chip" href="#/?cuisine=${encodeURIComponent(b.cuisine)}">${esc(b.cuisine)}</a>` : ""}${b.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
         ${ADMIN && !b.kind && !wanted ? `<div class="rate" id="rate">
-          <span class="stars big" role="slider" tabindex="0" aria-label="Book rating" aria-valuemin="0" aria-valuemax="5"
-            aria-valuenow="${b.rating ?? 0}" aria-valuetext="${starLabel(b.rating)}"><span class="on" style="width:${(b.rating || 0) * 20}%">★★★★★</span>☆☆☆☆☆</span>
-          <span class="ratev muted">${b.rating == null ? "Not rated" : num(b.rating)}</span>
-          <button type="button" class="link clear" ${b.rating == null ? "hidden" : ""}>Clear</button>${progressHTML(b)}</div>` : progressHTML(b)}
+          ${sliderHTML("Book rating")}<span class="ratev muted"></span>
+          <button type="button" class="link clear" hidden>Clear</button>${progressHTML(b)}</div>` : progressHTML(b)}
         ${b.description ? `<p class="desc">${esc(b.description)}</p>` : ""}
         ${ADMIN && b.kind === "online" ? `<p class="desc">Recipes saved from this website: each one opens on the site, where you're signed in.</p>` : ""}
         ${ADMIN && b.kind === "house" && !b.description ? `<p class="desc">Recipes we've worked out ourselves, with ingredients and steps.</p>` : ""}
@@ -893,7 +909,7 @@ async function bookView(id, focus) {
     const r = cur.recipes.find((x) => x.id === +li.dataset.id);
     bindMenus(li);
     bindFlags(li, r);
-    bindMadeBefore(li, r);
+    bindStrip(li, r);
     $(".edit", li).onclick = () => cur.kind === "house" ? (location.hash = `#/recipe/${r.uid}/edit`)
       : recipeDialog(r, id, () => bookView(id));
     $(".pho", li).onclick = () => photoDialog(r, () => bookView(id));
@@ -1828,7 +1844,7 @@ function bookForm(b = {}) {
     <label class="f">Status<select name="status">${Object.entries(STATUS).map(([k, t]) => `<option value="${k}" ${(b.status || "owned") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label class="f">Loaned to<input name="loaned_to" value="${esc(b.loaned_to)}"></label>
     ${b.kind ? "" : wantFields(b)}
-    <label class="f">Rating<select name="rating"><option value="">Not rated</option>${[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) =>
+    <label class="f">Rating<select name="rating"><option value="">Not rated</option>${Array.from({ length: 21 }, (_, i) => i / 2).map((v) =>
       `<option value="${v}" ${b.rating === v ? "selected" : ""}>${starLabel(v)}</option>`).join("")}</select></label>
     ${b.kind === "online" ? "" : `<label class="f">Visible to<select name="visibility">
       <option value="public" ${(b.visibility || "public") === "public" ? "selected" : ""}>Everyone (public catalog)</option>
@@ -2178,15 +2194,15 @@ const BEST = {
     intro: "The dishes you trust, marked with ♥ on a book's page or in a recipe's editor. A high rating alone doesn't put a dish here.",
     empty: "Nothing yet. Tap ♡ beside a recipe on its book's page, or on Highly rated, to add it." },
   rated: { title: "Highly rated", api: "highly-rated", other: ["favorites", "Favorites"],
-    intro: "Every recipe with an average rating of 8 or more: Dinner Log's ratings, or the rating typed on the recipe. Tap ♡ to make one a favorite.",
-    empty: "No recipe has an average rating of 8 or more yet." },
+    intro: "Every recipe rated 8 or more: your own rating, or the average of its cookings until it has one. Tap ♡ to make one a favorite.",
+    empty: "No recipe is rated 8 or more yet." },
 };
 function bestRow(r) {
   const made = r.times_made ? `made ${r.times_made}×${r.last_made ? ` · last ${lastText(r.last_made, r.last_made_label)}` : ""}`
     : r.last_made ? `made ${lastText(r.last_made, r.last_made_label)}` : "";
   return `<li data-id="${r.id}"><div class="rn"><a href="#/book/${r.book_id}?recipe=${r.id}">${r.heading ? `<span class="rh">${esc(r.heading)} · </span>` : ""}${esc(r.name)}</a>
     <div class="bk">${esc(r.book_title)}${made ? " · " + made : ""}</div></div>
-    ${r.rating != null ? `<span class="rating" title="Average rating">${num(r.rating)}/10</span>` : ""}
+    ${r.rating != null ? `<span class="rating" title="Rating">${num(r.rating)}/10</span>` : ""}
     ${whereHTML(r)}<span class="acts">${flagButton(r, "fav")}</span></li>`;
 }
 async function bestView(which) {
@@ -2223,6 +2239,8 @@ async function moreView() {
   let feat = {}; try { feat = await api("features"); } catch { /* ignore */ }
   const mcpUrl = `${location.origin}/mcp`;
   view.innerHTML = `<h1>More</h1>
+    <div class="panel"><h3>Colors</h3>
+      <p class="small muted" style="margin-top:0">Follow this device's light or dark setting, or pick one for this browser.</p>${themeHTML()}</div>
     <div class="panel"><h3>Import from Eat Your Books</h3>
       <p class="small muted" style="margin-top:0">Bring in your EYB Bookshelf (ISBNs, formats) and indexed recipes, then fetch covers.</p>
       <a class="btn primary" href="#/eyb">Open importer</a></div>

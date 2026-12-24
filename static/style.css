@@ -25,21 +25,20 @@
   --ease: cubic-bezier(.23, 1, .32, 1);
 }
 .rail { --well: var(--chip); --well-f: color-mix(in srgb, var(--chip), var(--line)); --hov: color-mix(in srgb, var(--paper) 55%, var(--chip)); }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #1c1a17; --card: #26231f; --ink: #ece6dc; --muted: #a79d90; --line: #3a352f;
-    --accent: #e0805f; --accent-ink: #1c1a17; --chip: #332f29; --ok: #8fc79a; --warn: #e2b55a;
-    color-scheme: dark;
-    --ground: color-mix(in srgb, var(--paper) 62%, #000); --panel: var(--paper); --on: var(--paper);
-    --well: color-mix(in srgb, var(--card), var(--chip)); --ctl: var(--well); --ctl-h: var(--chip); --hov: var(--card);
-    --hair: var(--line); --edge: color-mix(in srgb, var(--line) 90%, var(--ink)); --drop: rgb(0 0 0 / .5); --drop2: rgb(0 0 0 / .4);
-    --page-bg: color-mix(in srgb, var(--accent) 10%, var(--card)); --house-bg: color-mix(in srgb, var(--ok) 17%, var(--card)); --away-bg: color-mix(in srgb, var(--warn) 17%, var(--card));
-    --sh-btn: 0 0 0 .5px color-mix(in srgb, var(--line) 80%, var(--ink)), 0 1px 2px 0 rgb(0 0 0 / .5);
-    --backdrop: rgb(0 0 0 / .72);
-  }
-  .rail { --ctl: var(--card); --well: var(--paper); --well-f: var(--card); --hov: var(--paper); }
-  .idx, .note, .menu, dialog, .panel, .idea { --ctl: var(--chip); --ctl-h: var(--line); }
+/* data-theme is set by theme.js. :where() adds no weight, so the print rules at the end still win. */
+:root:where([data-theme=dark]) {
+  --paper: #1c1a17; --card: #26231f; --ink: #ece6dc; --muted: #a79d90; --line: #3a352f;
+  --accent: #e0805f; --accent-ink: #1c1a17; --chip: #332f29; --ok: #8fc79a; --warn: #e2b55a;
+  color-scheme: dark;
+  --ground: color-mix(in srgb, var(--paper) 62%, #000); --panel: var(--paper); --on: var(--paper);
+  --well: color-mix(in srgb, var(--card), var(--chip)); --ctl: var(--well); --ctl-h: var(--chip); --hov: var(--card);
+  --hair: var(--line); --edge: color-mix(in srgb, var(--line) 90%, var(--ink)); --drop: rgb(0 0 0 / .5); --drop2: rgb(0 0 0 / .4);
+  --page-bg: color-mix(in srgb, var(--accent) 10%, var(--card)); --house-bg: color-mix(in srgb, var(--ok) 17%, var(--card)); --away-bg: color-mix(in srgb, var(--warn) 17%, var(--card));
+  --sh-btn: 0 0 0 .5px color-mix(in srgb, var(--line) 80%, var(--ink)), 0 1px 2px 0 rgb(0 0 0 / .5);
+  --backdrop: rgb(0 0 0 / .72);
 }
+:where([data-theme=dark]) .rail { --ctl: var(--card); --well: var(--paper); --well-f: var(--card); --hov: var(--paper); }
+:where([data-theme=dark]) .idx, :where([data-theme=dark]) .note, :where([data-theme=dark]) .menu, :where([data-theme=dark]) dialog, :where([data-theme=dark]) .panel, :where([data-theme=dark]) .idea { --ctl: var(--chip); --ctl-h: var(--line); }
 @media (max-width: 1199.98px), (pointer: coarse) { :root { --h: 44px; --text: 15px; --small: 14px; } }
 
 * { box-sizing: border-box; }
@@ -97,7 +96,7 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 .seg button { min-height: calc(var(--h) - 4px); padding: 0 13px; border-radius: 99px; background: none; box-shadow: none; color: var(--soft); white-space: nowrap; }
 @media (max-width: 1199.98px), (pointer: coarse) { .seg button { min-height: 44px; } }
 .seg button.on { background: var(--ctl); color: var(--ink); box-shadow: var(--sh-btn); }
-@media (prefers-color-scheme: dark) { .seg button.on { background: var(--line); } }
+:where([data-theme=dark]) .seg button.on { background: var(--line); }
 /* badges. A row's .pg says where the recipe is */
 .pg, .away, .dig { display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pg { min-height: 28px; padding: 0 11px; font-size: 16px; background: var(--page-bg); color: var(--accent); box-shadow: var(--sh-badge); text-decoration: none; }
@@ -128,7 +127,7 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 .ing span { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .ing.on { background: var(--ctl); box-shadow: var(--sh-btn); }
 @media (hover: hover) and (pointer: fine) { #nav a:not(.on):hover, .ing:not(.on):hover { background: var(--hov); color: var(--ink); } }
-.foot { margin: 0; padding: 10px 9px 16px; font-size: var(--small); color: var(--muted); } footer.foot { display: none; }
+.foot { margin: 0; padding: 10px 9px 16px; font-size: var(--small); color: var(--muted); } footer.foot { display: none; } .foot .seg { display: flex; margin-top: 10px; } .foot .seg button { flex: 1; padding: 0 8px; font-size: var(--small); }
 .page { display: flow-root; margin: 8px 8px 8px 0; min-height: calc(100dvh - 16px); background: var(--panel); border-radius: var(--r2); box-shadow: var(--sh-panel); padding-bottom: 64px; min-width: 0; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 .wrap > h1:first-child:not(.vh) { padding-top: 26px; }
@@ -188,14 +187,16 @@ details.grp .rows { margin: 0 0 8px 56px; padding: 0; } .rows .open { margin: 6p
 .rlist .acts { display: flex; align-items: center; }
 .rlist.idx li + li::before, .rlist:not(.idx):not(.rows .rlist) li + li::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; border-top: .5px solid var(--hair); }
 .rlist li.hl { background: var(--page-bg); box-shadow: 0 0 0 2px var(--accent); z-index: 1; }
-/* made before: a panel under its row, on a line of its own */
-.rlist li:has(> .mbp) { flex-wrap: wrap; }
-.mbp { grid-column: 1 / -1; flex: 1 1 100%; margin: 6px 6px 10px 0; padding: 12px 14px; background: var(--well); border-radius: var(--r2); }
-.mbl:empty { display: none; } .mbl { margin-bottom: 10px; }
-.mbe { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: .5px solid var(--hair2); }
-.mbe .mbx { background: none; box-shadow: none; color: var(--muted); min-width: var(--h); padding: 0; }
-.mbq { margin-bottom: 8px; } .mbc { display: flex; flex-wrap: wrap; gap: 8px; } .mbc .chip.on { background: var(--ink); color: var(--on); }
-.mbb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+/* a recipe row's second line: its stars, and when we cooked it before */
+.rlist li:has(> .rs) { flex-wrap: wrap; row-gap: 0; }
+.rs { grid-column: 2 / -1; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-bottom: 4px; } .rlist.nopg .rs { grid-column: 1 / -1; }
+.rs .rate { flex-wrap: nowrap; gap: 0 6px; margin: 0; } .rs .stars { width: 200px; height: 30px; flex: none; }
+.rs .rend { display: flex; align-items: center; min-width: 64px; font-size: var(--small); white-space: nowrap; } .rs .clear { min-height: 28px; min-width: 28px; padding: 0; text-decoration: none; }
+.ck { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: -8px; } .ckl { font-size: var(--small); color: var(--muted); padding: 0 6px 0 8px; }
+.ckb { min-height: 28px; min-width: 32px; padding: 0 8px; border-radius: 99px; background: none; box-shadow: none; color: var(--soft); font-size: var(--small); letter-spacing: 0; white-space: nowrap; }
+.ckb.on { background: var(--ink); color: var(--on); } @media (hover: hover) and (pointer: fine) { .ckb.on:hover { background: color-mix(in srgb, var(--ink) 88%, var(--card)); } }
+@media (max-width: 1199.98px), (pointer: coarse) { .rs .stars { width: 260px; height: 44px; } .rs .clear, .ckb { min-height: 44px; min-width: 44px; }
+  .ckb { position: relative; isolation: isolate; } .ckb.on { background: none; } .ckb.on::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: 99px; background: var(--ink); } }
 
 /* covers are the pictures: they stand raised in a well */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 24px 16px; } .grid > * { min-width: 0; } .grid > .empty { grid-column: 1 / -1; }
@@ -227,9 +228,12 @@ details.grp .rows { margin: 0 0 8px 56px; padding: 0; } .rows .open { margin: 6p
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .tags:empty { display: none; }
 .desc { margin: 14px 0 0; max-width: 66ch; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rate { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; margin-top: 12px; } .prog { color: var(--soft); font-variant-numeric: tabular-nums; } .rate .prog { margin-left: 8px; }
-.stars { position: relative; display: inline-block; color: var(--muted); letter-spacing: 1px; line-height: 1; white-space: nowrap; } .stars .on { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--ink); }
-.stars.big, .stars.big .on { padding: 6px 0; } .stars.big { font-size: 24px; cursor: pointer; touch-action: manipulation; border-radius: var(--r); }
-@media (max-width: 1199.98px), (pointer: coarse) { .stars.big { font-size: 32px; } }
+/* ten stars: one cell each, filled up to --v; drawn on the <i>, since a mask would also clip the focus ring */
+.stars { display: inline-block; width: 250px; height: 36px; cursor: pointer; touch-action: pan-y; border-radius: var(--r); --fill: var(--ink); }
+.stars i { display: block; height: 100%; pointer-events: none; background: linear-gradient(90deg, var(--fill) var(--v, 0%), color-mix(in srgb, var(--muted) 38%, transparent) var(--v, 0%));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m12 2.5 2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z'/%3E%3C/svg%3E") 0 50% / 10% 100% repeat-x; }
+.stars.avg { --fill: color-mix(in srgb, var(--muted) 80%, transparent); }
+@media (max-width: 1199.98px), (pointer: coarse) { .stars { width: min(100%, 330px); height: 44px; } }
 .notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; min-height: 60px; padding: 12px 12px 12px 16px; margin-bottom: 24px; border-radius: 12px; background: var(--away-bg); box-shadow: 0 0 0 .5px color-mix(in srgb, var(--warn) 40%, transparent); color: var(--warn); font-size: 16px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; align-items: start; } .two > .main > .section-h:first-child { margin-top: 0; min-height: 36px; }
 .section-h .search { width: 210px; } .mf { margin: 0 0 12px; }
@@ -290,7 +294,7 @@ details summary { cursor: pointer; } details:not(.grp) > summary { display: flex
 .ings input:checked { background: var(--ink); box-shadow: none; } .ings input:checked::after { content: ""; width: 8px; height: 15px; border: solid var(--on); border-width: 0 3px 3px 0; rotate: 42deg; margin-top: -4px; }
 .ings .q { font-variant-numeric: tabular-nums; } .ings li .muted { font-size: inherit; color: var(--muted); } .ings li.done { color: var(--muted); } .ings li.done label > span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .stepcol { background: var(--card); border-radius: var(--r2); box-shadow: var(--sh-panel); padding: 20px 20px 24px; } .stepcol h2 { padding: 0 16px 10px; } .stepcol > p { padding: 0 16px; font-size: 18px; }
-@media (prefers-color-scheme: dark) { .stepcol { background: var(--paper); } }
+:where([data-theme=dark]) .stepcol { background: var(--paper); }
 .rsteps li[data-i] { border-radius: var(--r2); margin-top: 6px; transition: background-color 200ms var(--ease); }
 .rsteps .b { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: start; width: 100%; min-height: 64px; padding: 16px; text-align: left; font-size: 23px; line-height: 33px; letter-spacing: 0; background: none; box-shadow: none; border-radius: inherit; user-select: text; -webkit-user-select: text; transform: none; }
 .rsteps .n { width: 40px; height: 40px; margin-top: -4px; border-radius: 99px; display: grid; place-items: center; font-size: 19px; color: var(--soft); background: var(--ctl); box-shadow: var(--sh-btn); font-variant-numeric: tabular-nums; }
@@ -571,6 +575,8 @@ table.preview .pg { display: table-cell; background: none; box-shadow: none; bor
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
   /* recipe rows: page, name, "…"; the star and heart are in the menu, and one that is set is also a button on the row */
   .rlist li { padding: 5px 6px 5px 12px; gap: 4px 8px; } .rlist li:has(> .pg) { grid-template-columns: 74px minmax(0, 1fr) auto; } .rlist.nopg li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rs { grid-column: 1 / -1; } .rs .rate { flex: 1 1 100%; } .rs .stars { width: auto; max-width: 330px; flex: 1; } .ck { flex: 1 1 100%; margin-left: 0; justify-content: space-between; gap: 0; } .ckl { padding: 0; } .ckb { padding: 0 3px; }
+  @media (max-width: 389.98px) { .ckl { flex: 1 1 100%; line-height: 1; } }
   .rlist .acts:has(.more) > .flag { display: none; } .rlist .acts:has(.more) > .flag.on { display: inline-flex; }
   .rlist .rn > a, .rlist li.go .cov { display: block; min-height: 44px; padding: 11px 0; margin: -4px 0; } .panel .rlist .rn > a { display: inline-block; min-width: 44px; } .rlist a.pg { min-height: 44px; } .rlist li:has(> .rating) { grid-template-columns: 74px minmax(0, 1fr) auto auto; }
   /* book */

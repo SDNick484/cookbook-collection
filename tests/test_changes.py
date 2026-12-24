@@ -663,7 +663,7 @@ def test_remembered_undo(c):
     c.post(url, json={"when": "past_year", "stars": 3.5})
     c.post(url, json={"when": "unknown"})
     both = remembered_rows(rid)
-    assert [r[:3] for r in both] == [("past_year", both[0][1], 7), ("unknown", None, None)] and both[0][1]
+    assert [r[:3] for r in both] == [("past_year", both[0][1], 3.5), ("unknown", None, None)] and both[0][1]
     gone = c.get(url).get_json()["entries"][0]["id"]
     assert c.delete(f"{url}/{gone}").status_code == 200
     ch = last_change()

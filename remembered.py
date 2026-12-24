@@ -20,14 +20,14 @@ BUCKETS = {
 
 COOKINGS = "cookings"  # the view: recipe_id, book_id, day, rating, src ('dl' or 'memory')
 
-RATING_ERROR = "Rating is 0.5–5 stars, in half stars"
+RATING_ERROR = "Rating is 0.5–10 stars, in half stars"
 WHEN_ERROR = "Pick when you made it: " + ", ".join(BUCKETS)
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS remembered (
   id INTEGER PRIMARY KEY,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
-  bucket TEXT NOT NULL, day TEXT, rating INTEGER,
+  bucket TEXT NOT NULL, day TEXT, rating INTEGER,  -- out of 10; a half (7.5) is stored as a real
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S','now')), created_by TEXT);
 CREATE INDEX IF NOT EXISTS remembered_recipe ON remembered(recipe_id);
 CREATE VIEW IF NOT EXISTS {COOKINGS} AS
@@ -43,7 +43,7 @@ def migrate(con):
 
 
 def rating_from_stars(stars):
-    """Stars (0.5 to 5, in halves) as the stored half-star integer; None or "" is no rating."""
+    """Stars (0.5 to 10, in halves) as a number, the scale Dinner Log rates on; None or "" is no rating."""
     if stars is None or stars == "":
         return None
     try:
@@ -51,11 +51,11 @@ def rating_from_stars(stars):
             raise ValueError
         value = float(stars)  # an int too big for a float is an OverflowError
         # The range first: 1e308 is finite, but doubling it is not, and int() of that overflows.
-        if not math.isfinite(value) or not 0.5 <= value <= 5 or value * 2 != int(value * 2):
+        if not math.isfinite(value) or not 0.5 <= value <= 10 or value * 2 != int(value * 2):
             raise ValueError
     except (TypeError, ValueError, OverflowError):
         raise ValueError(RATING_ERROR) from None
-    return int(value * 2)
+    return value
 
 
 def approx_day(bucket, today=None):
@@ -70,16 +70,16 @@ def approx_day(bucket, today=None):
 
 def range_label(day, today=None):
     """How long ago a day was, as a range: 'in the past year', '1–2 yrs ago', ... '10+ yrs ago'."""
+    return when_said(range_of(day, today))
+
+
+def range_of(day, today=None):
+    """The bucket a day falls in as of today; `unknown` without a day."""
+    if not day:
+        return "unknown"
     years = ((today or date.today()) - date.fromisoformat(day[:10])).days / 365.25
-    if years < 1:
-        return "in the past year"
-    if years < 2:
-        return "1–2 yrs ago"
-    if years < 5:
-        return "2–5 yrs ago"
-    if years < 10:
-        return "5–10 yrs ago"
-    return "10+ yrs ago"
+    return next((key for limit, key in ((1, "past_year"), (2, "1_2_years"), (5, "2_5_years"), (10, "5_10_years"))
+                 if years < limit), "over_10_years")
 
 
 def last_label(last, last_dated, today=None):
@@ -105,13 +105,25 @@ from flask import abort, g, jsonify, request  # noqa: E402
 from app import app, db, editor_required, make_err  # noqa: E402
 
 
+def entries_for(con, recipe_ids):
+    """{recipe id: its remembered cookings, newest first (unknown dates last)}, for the recipes that have any. The
+    stored day is an approximation, so it is never sent: `range` and `label` are the range it falls in today."""
+    out = {}
+    ids = list(recipe_ids)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in con.execute("SELECT id, recipe_id, bucket, day, rating, created_at FROM remembered WHERE recipe_id IN "
+                             f"({','.join('?' * len(part))}) ORDER BY coalesce(day, '') DESC, id DESC", part):
+            out.setdefault(r["recipe_id"], []).append(
+                {"id": r["id"], "bucket": r["bucket"], "range": range_of(r["day"]),
+                 "label": range_label(r["day"]) if r["day"] else "Date unknown",
+                 "stars": r["rating"], "created_at": r["created_at"]})
+    return out
+
+
 def entries(con, recipe_id):
-    """A recipe's remembered cookings, newest first (unknown dates last). The stored day is an approximation, so it
-    is never sent: `label` is its range as of today."""
-    return [{"id": r["id"], "bucket": r["bucket"], "label": range_label(r["day"]) if r["day"] else "Date unknown",
-             "stars": r["rating"] / 2 if r["rating"] is not None else None, "created_at": r["created_at"]}
-            for r in con.execute("SELECT id, bucket, day, rating, created_at FROM remembered WHERE recipe_id=? "
-                                 "ORDER BY coalesce(day, '') DESC, id DESC", (recipe_id,))]
+    """One recipe's remembered cookings (see entries_for)."""
+    return entries_for(con, [recipe_id]).get(recipe_id, [])
 
 
 def add(con, recipe_id, bucket, stars, editor):

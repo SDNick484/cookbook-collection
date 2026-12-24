@@ -63,13 +63,13 @@ def test_last_label():
 
 
 def test_rating_from_stars():
-    assert RM.rating_from_stars(3.5) == 7
-    assert RM.rating_from_stars(0.5) == 1
-    assert RM.rating_from_stars(5) == 10
+    assert RM.rating_from_stars(3.5) == 3.5
+    assert RM.rating_from_stars(0.5) == 0.5
+    assert RM.rating_from_stars("10") == 10
     assert RM.rating_from_stars(None) is None
     assert RM.rating_from_stars("") is None
-    for bad in (0, 5.5, 3.3, "x", 1e308, -1e308, "1e308", float("inf"), "nan", 10 ** 400):
-        with pytest.raises(ValueError, match="Rating is 0.5–5 stars, in half stars"):
+    for bad in (0, 10.5, 3.3, "x", 1e308, -1e308, "1e308", float("inf"), "nan", 10 ** 400):
+        with pytest.raises(ValueError, match="Rating is 0.5–10 stars, in half stars"):
             RM.rating_from_stars(bad)
 
 
@@ -305,10 +305,10 @@ def test_routes_round_trip(c):
     assert r.status_code == 201, r.json
     [e] = r.json["entries"]
     assert (e["bucket"], e["label"], e["stars"]) == ("2_5_years", "2–5 yrs ago", 3.5)
-    assert set(e) == {"id", "bucket", "label", "stars", "created_at"}
+    assert set(e) == {"id", "bucket", "range", "label", "stars", "created_at"}
     assert '"day"' not in r.get_data(as_text=True)
     assert r.json["recipe"]["cooked_count"] == 1 and r.json["recipe"]["made"] is True
-    assert r.json["recipe"]["cooked_avg"] == 7.0 and r.json["recipe"]["cooked_last_label"] == "2–5 yrs ago"
+    assert r.json["recipe"]["cooked_avg"] == 3.5 and r.json["recipe"]["cooked_last_label"] == "2–5 yrs ago"
     first = e["id"]
     r = c.post(f"/admin/api/recipes/{rid}/made-before", json={"when": "unknown", "stars": None})
     assert r.status_code == 201, r.json
@@ -335,7 +335,7 @@ def test_routes_refuse_junk(c):
     for body, msg in (({"when": "someday", "stars": 3}, "Pick when you made it"),
                       ({"when": ["past_year"]}, "Pick when you made it"),
                       ({"stars": 3}, "Pick when you made it"),
-                      ({"when": "past_year", "stars": 6}, RM.RATING_ERROR),
+                      ({"when": "past_year", "stars": 11}, RM.RATING_ERROR),
                       ({"when": "past_year", "stars": 3.3}, RM.RATING_ERROR),
                       ({"when": "past_year", "stars": "lots"}, RM.RATING_ERROR),
                       ({"when": "past_year", "stars": 1e308}, RM.RATING_ERROR),
@@ -419,7 +419,7 @@ def test_mcp_log_made_before(mcp_client):
     con = A.connect()
     try:
         row = con.execute("SELECT bucket, rating, created_by FROM remembered WHERE recipe_id=?", (rid,)).fetchone()
-        assert tuple(row) == ("5_10_years", 8, "mcp")   # rating 8 of 10 is 4 stars, stored as 8 half-stars
+        assert tuple(row) == ("5_10_years", 8, "mcp")   # the one scale
     finally:
         con.close()
     # the label stands in for the stored day, wherever MCP output shows a last date
@@ -446,8 +446,8 @@ def test_mcp_log_made_before_by_uid_unknown_and_junk(mcp_client):
     out = mcp_call(mcp_client, "log_made_before", {"recipe_uid": uid, "when": "past_year"})["result"]["structuredContent"]
     assert out["when"] == "in the past year" and out["times_made"] == 2
     for args, text in (({"recipe_id": ids[1], "when": "last_week"}, "must be one of"),
-                       ({"recipe_id": ids[1], "when": "past_year", "rating": 11}, "rating must be 1 to 10"),
-                       ({"recipe_id": ids[1], "when": "past_year", "rating": 0}, "rating must be 1 to 10"),
+                       ({"recipe_id": ids[1], "when": "past_year", "rating": 11}, "rating must be 0.5 to 10"),
+                       ({"recipe_id": ids[1], "when": "past_year", "rating": 0}, "rating must be 0.5 to 10"),
                        ({"recipe_id": 999999999, "when": "past_year"}, "No such recipe"),
                        ({"recipe_uid": "0" * 32, "when": "past_year"}, "No such recipe"),
                        ({"when": "past_year"}, "recipe_id or recipe_uid")):

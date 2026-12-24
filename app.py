@@ -270,6 +270,7 @@ def _init_db_locked():
     capture.migrate(con)  # no schema: the folder captured photos wait in
     digital.migrate(con)  # no schema: the folder uploads wait in, and the imports a restart ended (after scan)
     changes.migrate(con)  # the change history; prunes rows older than CHANGES_KEEP_DAYS
+    migrate_book_ratings(con)  # after cook (books.rating) and changes (the history holds old ratings too)
     migrate_uids(con)
     migrate_digital(con)
     migrate_favorite(con)
@@ -300,6 +301,24 @@ def _init_db_locked():
         con.execute("INSERT INTO recipes_fts(rowid, name, heading) SELECT id, fold(name), fold(heading) FROM recipes")
     con.commit()
     con.close()
+
+
+def migrate_book_ratings(con):
+    """Book ratings were 0–5 stars and are 0–10: double them, once. `meta` remembers that it was done, in the same
+    transaction. The change history's snapshots are doubled too, so undoing an older edit puts back a rating on today's
+    scale (changes.fingerprint keeps their fingerprints valid). Every other rating was out of 10 already."""
+    if con.execute("SELECT 1 FROM meta WHERE key='book_rating_max'").fetchone():
+        return
+    con.execute("UPDATE books SET rating = rating * 2 WHERE rating IS NOT NULL")
+    for r in con.execute("SELECT id, before, after FROM changes WHERE entity='book' "
+                         "AND (before LIKE '%\"rating\"%' OR after LIKE '%\"rating\"%')").fetchall():
+        sides = [json.loads(r[k]) if r[k] else None for k in ("before", "after")]
+        for side in sides:  # an update holds the fields that differ; a create or delete the whole row, under "row"
+            for d in (side, (side or {}).get("row")):
+                if d and d.get("rating") is not None:
+                    d["rating"] *= 2
+        con.execute("UPDATE changes SET before=?, after=? WHERE id=?", (*map(changes._dump, sides), r["id"]))
+    con.execute("INSERT INTO meta(key, value) VALUES ('book_rating_max', '10')")
 
 
 def load_seed(con, data):
@@ -769,7 +788,7 @@ def robots_txt():
 
 
 # ------------------------------------------------------------------- pages
-ASSET_FILES = ("app.js", "style.css")
+ASSET_FILES = ("app.js", "style.css", "theme.js")
 
 
 def asset_hashes(static_dir):
@@ -1110,6 +1129,10 @@ def get_book(book_id, private):
         stats = cr.get(r["id"], {})
         r.update(stats if private else {k: stats[k] for k in PUBLIC_RECIPE_COOKED if k in stats})
     if private:
+        import remembered
+        before = remembered.entries_for(db(), [r["id"] for r in recs])
+        for r in book["recipes"]:  # which ranges are lit on the row
+            r["made_before"] = before.get(r["id"], [])
         book.update(dinnerlog.cooked_by_book([book_id]).get(book_id, {}))
         if row["status"] == "wanted":  # the price watch's listing (editors only, like every want field)
             book["offer"] = prices.get_offer(db(), book_id, row["target_cents"])
@@ -1282,6 +1305,17 @@ BOOK_FIELDS = ("title", "subtitle", "isbn", "publisher", "year", "cuisine", "for
                "visibility", "digital")  # not `location`: see migrate_locations
 
 
+def rating_value(v):
+    """A book's or a recipe's rating as sent: 0–10 stars in half stars, or None ("" too) for unrated."""
+    try:
+        v = float(v) if v not in (None, "") else None
+    except (TypeError, ValueError, OverflowError):
+        abort(make_err(400, "Rating must be a number"))
+    if v is not None and not (0 <= v <= 10 and (v * 2).is_integer()):
+        abort(make_err(400, "Rating is 0–10 stars, in half stars"))
+    return v
+
+
 def book_values(data, stored_isbn=None):
     """The books columns in `data`. `stored_isbn` is the ISBN the book has now (an update), for "this edition only"."""
     vals = {}
@@ -1311,13 +1345,8 @@ def book_values(data, stored_isbn=None):
             v = None if v == "" else v
             if v is not None and v not in DIGITAL_KINDS:
                 abort(make_err(400, f"Digital copy is one of {', '.join(DIGITAL_KINDS)}, or empty"))
-        elif k == "rating":  # overall book rating: 0–5 stars in half stars, None = unrated
-            try:
-                v = float(v) if v not in (None, "") else None
-            except (TypeError, ValueError):
-                abort(make_err(400, "Rating must be a number"))
-            if v is not None and not (0 <= v <= 5 and (v * 2).is_integer()):
-                abort(make_err(400, "Rating is 0–5 stars, in half stars"))
+        elif k == "rating":  # overall book rating, None = unrated
+            v = rating_value(v)
         else:
             v = clean(v if isinstance(v, str) else (str(v) if v is not None else None))
         vals[k] = v
@@ -1644,12 +1673,7 @@ def recipe_values(data):
         if k in ("want_to_try", "favorite"):
             v = 1 if v else 0
         elif k == "rating":
-            try:
-                v = float(v) if v not in (None, "") else None
-            except ValueError:
-                abort(make_err(400, "Rating must be a number"))
-            if v is not None and not 0 <= v <= 10:
-                abort(make_err(400, "Rating is 0–10"))
+            v = rating_value(v)
         else:
             v = clean(str(v) if v is not None else None)
         vals[k] = v
@@ -1930,7 +1954,7 @@ def lookup_search():
 # ---- export
 # Shape version of export.json, read by importer.py, which refuses a file newer than it knows. Bump it only for a
 # change an older importer would misread (a renamed or removed key); adding a key is not one.
-EXPORT_VERSION = 1
+EXPORT_VERSION = 2  # 2: a book's rating is out of 10 (it was out of 5)
 
 
 @app.get("/admin/api/export.json")

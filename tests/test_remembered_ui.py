@@ -357,14 +357,17 @@ def test_an_answer_in_ask_opens_the_same_strip(server, page, fresh):
     assert "our rating 6.5/10" in row.locator(".extra").inner_text()
 
 
+@pytest.mark.parametrize("wide_text", [False, True])
 @pytest.mark.parametrize("width", [360, 390, 800, 1000, 1280])
-def test_a_row_fits_at_every_width(server, browser, book, width):
+def test_a_row_fits_at_every_width(server, browser, book, width, wide_text):
     bid, rid = book
     touch = width < 1200
     pg = browser.new_page(viewport={"width": width, "height": 780}, is_mobile=touch, has_touch=touch)
     try:
         pg.goto(f"{server}/admin#/book/{bid}")
         pg.locator(f'#rl li[data-id="{rid}"] .rs').wait_for()
+        if wide_text:   # a wider font, or larger text set on the phone
+            pg.evaluate("document.querySelectorAll('.rs *').forEach((el) => { el.style.fontSize = '18px'; })")
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
         out = pg.evaluate("""() => { const li = document.querySelector('#rl li').getBoundingClientRect();
           return [...document.querySelectorAll('#rl .rs button:not([hidden]), #rl .rs .stars')].filter((el) => {

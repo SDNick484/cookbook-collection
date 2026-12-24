@@ -192,7 +192,7 @@ details.grp .rows { margin: 0 0 8px 56px; padding: 0; } .rows .open { margin: 6p
 .rs { grid-column: 2 / -1; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; padding-bottom: 4px; } .rlist.nopg .rs { grid-column: 1 / -1; }
 .rs .rate { flex-wrap: nowrap; gap: 0 6px; margin: 0; } .rs .stars { width: 200px; height: 30px; flex: none; }
 .rs .rend { display: flex; align-items: center; min-width: 64px; font-size: var(--small); white-space: nowrap; } .rs .clear { min-height: 28px; min-width: 28px; padding: 0; text-decoration: none; }
-.ck { display: flex; align-items: center; gap: 2px; margin-left: -8px; } .ckl { font-size: var(--small); color: var(--muted); padding: 0 6px 0 8px; }
+.ck { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: -8px; } .ckl { font-size: var(--small); color: var(--muted); padding: 0 6px 0 8px; }
 .ckb { min-height: 28px; min-width: 32px; padding: 0 8px; border-radius: 99px; background: none; box-shadow: none; color: var(--soft); font-size: var(--small); letter-spacing: 0; white-space: nowrap; }
 .ckb.on { background: var(--ink); color: var(--on); } @media (hover: hover) and (pointer: fine) { .ckb.on:hover { background: color-mix(in srgb, var(--ink) 88%, var(--card)); } }
 @media (max-width: 1199.98px), (pointer: coarse) { .rs .stars { width: 260px; height: 44px; } .rs .clear, .ckb { min-height: 44px; min-width: 44px; }
@@ -576,6 +576,7 @@ table.preview .pg { display: table-cell; background: none; box-shadow: none; bor
   /* recipe rows: page, name, "…"; the star and heart are in the menu, and one that is set is also a button on the row */
   .rlist li { padding: 5px 6px 5px 12px; gap: 4px 8px; } .rlist li:has(> .pg) { grid-template-columns: 74px minmax(0, 1fr) auto; } .rlist.nopg li { grid-template-columns: minmax(0, 1fr) auto; }
   .rs { grid-column: 1 / -1; } .rs .rate { flex: 1 1 100%; } .rs .stars { width: auto; max-width: 330px; flex: 1; } .ck { flex: 1 1 100%; margin-left: 0; justify-content: space-between; gap: 0; } .ckl { padding: 0; } .ckb { padding: 0 3px; }
+  @media (max-width: 389.98px) { .ckl { flex: 1 1 100%; line-height: 1; } }
   .rlist .acts:has(.more) > .flag { display: none; } .rlist .acts:has(.more) > .flag.on { display: inline-flex; }
   .rlist .rn > a, .rlist li.go .cov { display: block; min-height: 44px; padding: 11px 0; margin: -4px 0; } .panel .rlist .rn > a { display: inline-block; min-width: 44px; } .rlist a.pg { min-height: 44px; } .rlist li:has(> .rating) { grid-template-columns: 74px minmax(0, 1fr) auto auto; }
   /* book */

@@ -1876,7 +1876,7 @@ function showCoverChoice(url) {
 }
 
 async function editView(id) {
-  if (!S.facets) S.facets = await api("facets");
+  if (!S.facets) await loadFacets();
   const b = await api("books/" + id);
   view.innerHTML = `<a class="back" href="#/book/${id}">${ic("left")}${esc(b.title)}</a><h1>Edit book</h1>
     <div class="panel"><div class="coverpick">${coverHTML(b)}
@@ -1929,7 +1929,7 @@ async function findMatches(form, box) {
 }
 
 async function addView() {
-  if (!S.facets) S.facets = await api("facets");
+  if (!S.facets) await loadFacets();
   const canScan = "BarcodeDetector" in window && window.isSecureContext;
   view.innerHTML = `<h1>Add a book</h1>
     <div class="panel">
@@ -2513,7 +2513,7 @@ async function wantedView() {
 // Bought it: the book joins the catalog in place (same page, same link), optionally on a shelf. If it's on someone's
 // wish list, say so: only the wish list app can take it off without spoiling who's buying what.
 async function boughtDialog(b) {
-  if (!S.facets) { try { S.facets = await api("facets"); } catch (e) { toast(e.message); return; } }
+  if (!S.facets) { try { await loadFacets(); } catch (e) { toast(e.message); return; } }
   const names = (b.wishes || []).map((w) => w.person_name);
   const url = S.features && isHttp(S.features.wishlist_url) ? S.features.wishlist_url : "";
   const who = names.map((n) => esc(n) + "'s").join(" and ") + (names.length > 1 ? " wish lists" : " wish list");

@@ -1225,10 +1225,14 @@ def facets(private):
     pub = f" WHERE {IN_COLLECTION}" if private else f" WHERE {PUBLIC_BOOKS}"
     pub_and = f" AND {IN_COLLECTION}" if private else f" AND {PUBLIC_BOOKS}"
     return jsonify(
+        # A cuisine's books are those with that cuisine or a tag of the same name. Each name is folded once: a join on
+        # fold(t.name)=fold(c.name) folded every pair for every book, a third of a second for 156 books.
         cuisines=by_name(d.execute(
-            "SELECT c.name, count(*) AS n FROM (SELECT DISTINCT cuisine AS name FROM books b WHERE cuisine IS NOT NULL"
-            + pub_and + ") c JOIN books b ON (b.cuisine=c.name OR b.id IN (SELECT bt.book_id FROM book_tags bt "
-            "JOIN tags t ON t.id=bt.tag_id WHERE fold(t.name)=fold(c.name)))" + pub + " GROUP BY c.name")),
+            "WITH c AS MATERIALIZED (SELECT name, fold(name) AS key FROM (SELECT DISTINCT cuisine AS name FROM books b "
+            "WHERE cuisine IS NOT NULL" + pub_and + ")), t AS MATERIALIZED (SELECT id, fold(name) AS key FROM tags) "
+            "SELECT name, count(*) AS n FROM (SELECT c.name, b.id FROM c JOIN books b ON b.cuisine=c.name" + pub
+            + " UNION SELECT c.name, b.id FROM c JOIN t ON t.key=c.key JOIN book_tags bt ON bt.tag_id=t.id "
+            "JOIN books b ON b.id=bt.book_id" + pub + ") GROUP BY name")),
         tags=by_name(d.execute(
             "SELECT t.name, count(*) AS n FROM tags t JOIN book_tags bt ON bt.tag_id=t.id "
             "JOIN books b ON b.id=bt.book_id" + pub + " GROUP BY t.id")),

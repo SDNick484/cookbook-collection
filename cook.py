@@ -67,7 +67,7 @@ PICK_MAX_TERMS = 5    # ingredients per list
 PICK_HIST = ("LEFT JOIN (SELECT recipe_id, max(rating) AS best, max(day) AS last, "
              "max(CASE WHEN src='dl' THEN day END) AS last_dl, count(*) AS times, round(avg(rating), 1) AS avg "
              f"FROM {remembered.COOKINGS} WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h ON h.recipe_id=r.id")
-PICK_BEST = "max(coalesce(h.best, 0), coalesce(r.rating, 0))"
+PICK_BEST = "coalesce(r.rating, h.best, 0)"  # the recipe's own rating, else the best of its cookings
 PICK_LAST = "nullif(max(coalesce(h.last, ''), coalesce(r.last_made, '')), '')"
 PICK_LAST_DATED = "nullif(max(coalesce(h.last_dl, ''), coalesce(r.last_made, '')), '')"
 NEVER_MADE = "h.recipe_id IS NULL AND r.last_made IS NULL"
@@ -493,7 +493,7 @@ def stats():
         "top_books": books_by_dinners(con),
         "top_recipes": [dict(r) for r in con.execute(
             "SELECT r.id, r.name, r.heading, b.id AS book_id, b.title AS book_title, count(c.recipe_id) AS n, "
-            "round(coalesce(avg(c.rating), r.rating),1) AS avg FROM recipes r JOIN books b ON b.id=r.book_id "
+            "round(coalesce(r.rating, avg(c.rating)),1) AS avg FROM recipes r JOIN books b ON b.id=r.book_id "
             f"LEFT JOIN {remembered.COOKINGS} c ON c.recipe_id=r.id WHERE c.rating IS NOT NULL OR r.rating IS NOT NULL "
             "GROUP BY r.id HAVING avg >= 7 ORDER BY avg DESC, n DESC LIMIT 10")],
         "cuisines": [dict(r) for r in con.execute(
@@ -518,16 +518,15 @@ def stats_route():
 # ======================================================== favorites and highly rated
 # Two editor lists of dishes we trust. Favorites are the recipes an editor marked with ♥ (recipes.favorite), and only
 # those: a good rating never makes a favorite, since some dishes rate well and are still too much work for a weeknight.
-# Highly rated is every recipe whose rating is at least HIGH_RATING, favorite or not. Its rating is the average of the
-# Dinner Log and remembered ratings of it (both 1–10), else the rating typed on the recipe (as Stats' best-rated panel
-# works it out): an average, so a dish that scored 9 once and 6 twice is not called reliable. `last_made` is the latest
+# Highly rated is every recipe whose rating is at least HIGH_RATING, favorite or not. Its rating is the one set on the
+# recipe, else the average of its Dinner Log and remembered ratings (as Stats' best-rated panel works it out): an average, so a dish that scored 9 once and 6 twice is not called reliable. `last_made` is the latest
 # of any cooking and the typed date, with `last_made_label` when that is a remembered one. Both are editor-only.
 HIGH_RATING = PICK_FAV_MIN   # the same line Dinner Log's picker draws for a favorite
 LIST_MAX = 1000
 LIST_SQL = (
     "SELECT r.id, r.uid, r.name, r.heading, r.page, r.url, r.favorite, r.want_to_try, r.book_id, "
     f"b.title AS book_title, b.kind, h.n AS times_made, {PICK_LAST} AS last_made, {PICK_LAST_DATED} AS last_dated, "
-    "round(coalesce(h.avg, r.rating), 1) AS rating "
+    "round(coalesce(r.rating, h.avg), 1) AS rating "
     "FROM recipes r JOIN books b ON b.id=r.book_id "
     "LEFT JOIN (SELECT recipe_id, count(*) AS n, max(day) AS last, max(CASE WHEN src='dl' THEN day END) AS last_dl, "
     f"avg(rating) AS avg FROM {remembered.COOKINGS} WHERE recipe_id IS NOT NULL GROUP BY recipe_id) h "
@@ -537,7 +536,7 @@ LIST_SQL = (
 
 def best_list(con, which):
     """`favorites` or `rated`, best first: by rating (unrated favorites last), then times made, then name."""
-    score = "round(coalesce(h.avg, r.rating), 1)"
+    score = "round(coalesce(r.rating, h.avg), 1)"
     where = "r.favorite=1" if which == "favorites" else f"{score} >= {HIGH_RATING}"
     rows = con.execute(LIST_SQL + where + f" ORDER BY {score} IS NULL, {score} DESC, coalesce(h.n, 0) DESC, "
                        "fold(r.name) LIMIT ?", (LIST_MAX,))
@@ -572,4 +571,4 @@ def migrate(con):
     if "out_since" not in cols:
         con.execute("ALTER TABLE books ADD COLUMN out_since TEXT")
     if "rating" not in cols:
-        con.execute("ALTER TABLE books ADD COLUMN rating REAL")  # 0–5 in half stars, editors only
+        con.execute("ALTER TABLE books ADD COLUMN rating REAL")  # out of 10 in half stars (app.migrate_book_ratings), editors only

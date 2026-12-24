@@ -181,6 +181,13 @@ def verify(old_data, new_data, base, health, log_text):
     check(notified_cols == ["book_id", "item_id", "total_cents", "notified_at"] and count(new, "want_notified") == 0,
           "the want_notified table was added, empty")
 
+    step("Ratings")
+    want = [(r["id"], r["rating"] * 2) for r in old.execute("SELECT id, rating FROM books WHERE rating IS NOT NULL ORDER BY id")]
+    got = [tuple(r) for r in new.execute("SELECT id, rating FROM books WHERE rating IS NOT NULL ORDER BY id")]
+    check(bool(want) and got == want, f"book ratings went from 5 stars to 10, once ({got})")
+    mark = new.execute("SELECT value FROM meta WHERE key='book_rating_max'").fetchone()
+    check(mark is not None and mark[0] == "10", "the database is marked as rated out of 10")
+
     step("Remembered cookings")
     kinds = {r["name"]: r["type"] for r in new.execute("SELECT name, type FROM sqlite_master WHERE name IN ('remembered', 'cookings')")}
     check(kinds == {"remembered": "table", "cookings": "view"}, f"the remembered table and the cookings view were added ({kinds})")
@@ -236,6 +243,11 @@ def main():
         check(count(old, "books") > 0 and count(old, "recipes") > 0,
               f"it was seeded: {count(old, 'books')} books, {count(old, 'recipes')} recipes")
         old.close()
+        if "rating" in cols["books"]:   # a rating out of 5, as that code stored it
+            w = sqlite3.connect(old_data / "cookbooks.db")
+            w.execute("UPDATE books SET rating=4.5 WHERE id=(SELECT min(id) FROM books)")
+            w.commit()
+            w.close()
         if failures:
             return 1
 

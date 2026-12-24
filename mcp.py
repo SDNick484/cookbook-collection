@@ -376,7 +376,7 @@ def t_set_want(a, private):
 
 
 def t_log_made_before(a, private):
-    """Record that a recipe was made some while ago. Rating is 1-10 like Dinner Log's; the range is how long ago."""
+    """Record that a recipe was made some while ago. Rating is out of 10 in half steps; the range is how long ago."""
     con = db()
     if a.get("recipe_id") not in (None, ""):
         row = con.execute("SELECT id FROM recipes WHERE id=?", (int(a["recipe_id"]),)).fetchone()
@@ -389,9 +389,8 @@ def t_log_made_before(a, private):
     rid = row["id"]
     rating = a.get("rating")
     if rating not in (None, ""):
-        if not 1 <= rating <= 10:
-            raise ToolError("rating must be 1 to 10")
-        rating = rating / 2  # the tool takes Dinner Log's 1-10, the table keeps half stars
+        if not 0.5 <= rating <= 10 or rating * 2 != int(rating * 2):
+            raise ToolError("rating must be 0.5 to 10, in half steps")
     try:
         remembered.add(con, rid, a.get("when"), rating, "mcp")
     except (ValueError, LookupError) as e:
@@ -554,13 +553,13 @@ TOOLS = [
     ("log_made_before", True, t_log_made_before,
      "Record that we made a recipe some time ago, when the exact date isn't known: a rough range instead. Give "
      "recipe_id (from search_recipes or get_book) or recipe_uid, and when (how long ago). An optional rating "
-     "(1 to 10, like Dinner Log's) says how it turned out. It is added to the cooking history, so it counts as made "
+     "(0.5 to 10 in half steps, the scale Dinner Log uses) says how it turned out. It is added to the cooking history, so it counts as made "
      "and keeps the recipe out of the never-made suggestions. Dates read back as the range ('2–5 yrs ago'), never "
      "as a day. Returns the recipe, its book, the range and how many times it has now been made.",
      {**_S(recipe_id={"type": "integer"}, recipe_uid={"type": "string", "description": "The recipe's 32-character uid"},
            when={"type": "string", "enum": list(remembered.BUCKETS),
                  "description": "roughly how long ago; 'unknown' when you don't know"},
-           rating={"type": "integer", "minimum": 1, "maximum": 10}), "required": ["when"]}),
+           rating={"type": "number", "minimum": 0.5, "maximum": 10, "multipleOf": 0.5}), "required": ["when"]}),
     ("update_book", True, t_update_book,
      "Fix a cookbook's cuisine or tags. Only these can change: give cuisine to set it (an empty string clears it), "
      "add_tags / remove_tags to change tags. Use the cuisine and tag names list_categories shows when one fits. "

@@ -34,7 +34,7 @@ def _tag_a_recipe(name="Smoky tomato soup", ingredients=("Tomatoes", "Smoked pap
 # ------------------------------------------------------------------ export format
 def test_export_has_version_and_timestamp(client):
     j = client.get("/admin/api/export.json").json
-    assert j["version"] == A.EXPORT_VERSION == 1
+    assert j["version"] == A.EXPORT_VERSION == 2
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", j["exported_at"])
     assert "exported" in j  # the older key stays, so nothing that reads it breaks
 

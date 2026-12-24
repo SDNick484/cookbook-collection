@@ -105,11 +105,12 @@ def test_highly_rated_uses_the_average(c, dl):
     assert leeks["rating"] == 8 and leeks["times_made"] == 1 and leeks["last_made"]
 
 
-def test_highly_rated_falls_back_to_the_typed_rating(c, dl):
+def test_highly_rated_goes_by_the_recipes_own_rating_first(c, dl):
     put(c, GARBURE, rating=9)                            # never logged in Dinner Log
     dl(5, LEEKS, rating=8)
-    put(c, LEEKS[2], rating=3)                           # the Dinner Log average wins over the typed rating
-    assert names(c, "/admin/api/highly-rated") == [GARBURE, LEEKS[2]]
+    assert names(c, "/admin/api/highly-rated") == [GARBURE, LEEKS[2]]   # no rating of its own: the average
+    put(c, LEEKS[2], rating=3)                           # its own rating outranks the average
+    assert names(c, "/admin/api/highly-rated") == [GARBURE]
 
 
 def test_order_best_first_then_most_made(c, dl):

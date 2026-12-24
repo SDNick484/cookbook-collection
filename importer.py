@@ -145,7 +145,7 @@ def _names(ctx, v):
     return list(seen.values())
 
 
-def _book_vals(src, cols, label, rep):
+def _book_vals(src, cols, label, rep, old_ratings=False):
     A = _app()
     vals = _typed(cols, src, skip={"id", "uid", "created_at", "updated_at", "cover", "location", "location_id"})
     if "isbn" in vals:
@@ -168,9 +168,12 @@ def _book_vals(src, cols, label, rep):
         rep.warnings.append(f"{label}: target price {t / 100:g} is not 0.01 to 999.99, left empty")
         vals["target_cents"] = None
     r = vals.get("rating")
-    if r is not None and not (0 <= r <= 5 and (r * 2).is_integer()):
-        rep.warnings.append(f"{label}: book rating {r} is not 0-5 in half stars, left empty")
+    top = 5 if old_ratings else 10
+    if r is not None and not (0 <= r <= top and (r * 2).is_integer()):
+        rep.warnings.append(f"{label}: book rating {r} is not 0-{top} in half stars, left empty")
         vals["rating"] = None
+    elif r is not None and old_ratings:
+        vals["rating"] = r * 2
     if "cover" in src:
         vals["cover"] = _file_name(src["cover"], label, "cover", rep) if src["cover"] else None
         if vals["cover"] is None and src["cover"] and "cover" in vals:
@@ -360,7 +363,7 @@ def _book(ctx, src, label, rep):
     """Insert or update one book. Returns its id, or None if it was left out."""
     A, con = ctx.A, ctx.con
     uid = _uid(src, label, rep)
-    vals = _book_vals(src, ctx.cols["books"], label, rep)
+    vals = _book_vals(src, ctx.cols["books"], label, rep, ctx.old_ratings)
     if "location" in src and not src.get("kind"):  # a missing key leaves the shelf alone; null takes the book off it
         if src["location"] is None or isinstance(src["location"], str):
             vals["location_id"] = _shelf(ctx, src["location"]) if src["location"] else None
@@ -562,7 +565,7 @@ def _remembered_entries(raw, label, rep):
             ok = day is None
         elif ok:
             ok = isinstance(day, str) and bool(DAY.fullmatch(day))
-        ok = ok and (rating is None or (type(rating) is int and 1 <= rating <= 10))
+        ok = ok and (rating is None or (type(rating) in (int, float) and 0.5 <= rating <= 10 and rating * 2 == int(rating * 2)))
         if not ok:
             rep.warnings.append(f"{label}: made before entry #{n} isn't one, left out")
             continue
@@ -732,6 +735,7 @@ def import_data(con, data, *, replace=False, dry_run=False, photos_dir=None, log
     if photos_dir is not None and not Path(photos_dir).is_dir():
         raise ImportFileError(f"--photos: {photos_dir} is not a folder")
     rep, ctx = Report(), _Ctx(con, photos_dir, replace)
+    ctx.old_ratings = data.get("version", 0) < 2  # book ratings out of 5
     rep.dry_run = dry_run
     con.execute("BEGIN IMMEDIATE")  # take the write lock now, and keep one transaction for the whole import
     try:

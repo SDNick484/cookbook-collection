@@ -124,7 +124,7 @@ def book():
 
 def open_book(server, page, bid):
     page.goto(f"{server}/admin#/book/{bid}")
-    page.locator("#addcap").wait_for()
+    page.locator("#addcap").wait_for(state="attached")   # in the book's "…" menu
 
 
 def test_a_file_is_sent_read_with_progress_and_the_recipes_appear_without_losing_the_filter(server, page, book, tmp_path, monkeypatch):
@@ -137,8 +137,12 @@ def test_a_file_is_sent_read_with_progress_and_the_recipes_appear_without_losing
         return transcriber(text)
     monkeypatch.setattr(D, "call_claude", model)
     open_book(server, page, book)
+    page.locator("#bmore").click()
     assert "Add digital copy" in page.inner_text("#dig-btn")
+    assert page.locator("#dig-btn").is_visible()
     assert page.locator("#dig-btn").evaluate("el => el.previousElementSibling.id") == "addcap"   # beside the recipe link
+    page.keyboard.press("Escape")
+    assert not page.locator("#dig-btn").is_visible()
     page.locator("#rf").fill("index dish 3")
     page.set_input_files("#dig-file", str(book_file(tmp_path)))
     status = page.locator("#dig-status")
@@ -157,7 +161,7 @@ def test_a_file_is_sent_read_with_progress_and_the_recipes_appear_without_losing
     assert page.locator("#rf").input_value() == "index dish 3"
     assert page.locator("#rl li:not(.hidden)").count() == 1
     assert "PDF" in page.locator("#digrowv").inner_text()
-    assert "Read again" in page.inner_text("#dig-btn") and not page.locator("#dig-btn").is_disabled()
+    assert "Read again" in page.text_content("#dig-btn") and not page.locator("#dig-btn").is_disabled()
     page.locator("#rf").fill("")
     page.locator("#rl li", has_text="Fig Jam").get_by_text("Recipe →").click()
     page.locator("#ings", has_text="Fig Jam essence").wait_for()
@@ -167,7 +171,7 @@ def test_a_file_is_sent_read_with_progress_and_the_recipes_appear_without_losing
     page.locator("#dig-status strong", has_text="Done.").wait_for()
     page.locator("#dig-ok").click()
     page.reload()
-    page.locator("#addcap").wait_for()
+    page.locator("#addcap").wait_for(state="attached")   # in the book's "…" menu
     page.wait_for_timeout(300)
     assert "Done." not in page.inner_text("#dig-status")   # an old finished job does not nag after a reload
 
@@ -214,7 +218,7 @@ def test_a_failed_reading_says_so_and_the_same_file_picks_up_where_it_stopped(se
     status.get_by_text("Part 3 of 4").wait_for()
     page.locator("#dig-ok").click()
     page.reload()
-    page.locator("#addcap").wait_for()
+    page.locator("#addcap").wait_for(state="attached")   # in the book's "…" menu
     page.wait_for_timeout(300)
     assert "Part 3" not in page.inner_text("#dig-status")
     monkeypatch.setattr(D, "call_claude", transcriber)
@@ -284,5 +288,5 @@ def test_the_control_only_shows_where_the_server_would_accept_it(server, page, b
     monkeypatch.setattr(SC, "ANTHROPIC_API_KEY", "")   # the reader is switched off: /admin/api/features says so
     page.goto(f"{server}/admin#/book/{book}")
     page.reload()
-    page.locator("#addcap").wait_for()
+    page.locator("#addcap").wait_for(state="attached")   # in the book's "…" menu
     assert page.locator("#dig-btn").count() == 0

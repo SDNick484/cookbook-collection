@@ -104,7 +104,7 @@ def access(monkeypatch):
 def editor_ready(pg, server):
     """Open the editor once so it registers the worker, and wait until the worker controls the page."""
     pg.goto(f"{server}/admin#/")
-    pg.locator("#nav a", has_text="Cook").wait_for()
+    pg.locator("#nav a", has_text="Cook").wait_for(state="attached")   # behind the menu button on a phone
     assert pg.evaluate(READY)
 
 

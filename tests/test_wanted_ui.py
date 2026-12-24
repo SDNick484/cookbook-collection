@@ -90,16 +90,24 @@ def test_add_wanted_then_see_it_and_buy_it(server, page):
     assert page.errors == []
 
 
+def open_nav(page):
+    """On a phone the tabs are behind the menu button."""
+    if page.locator("#menu-btn").is_visible():
+        page.click("#menu-btn")
+    page.locator("#nav a").first.wait_for()
+
+
 def test_wanted_screen_groups_sorts_and_links_safely(server, page):
     add_wanted("Ui Out Now Book", release_date="2001-01", price_cents=2450, price_currency="EUR", want_priority=2)
     add_wanted("Ui Junk Link Book", buy_url="javascript:alert(1)", want_priority=1)
     add_wanted("Ui Linked Book", buy_url="https://publisher.example/b", want_priority=3)
     page.goto(f"{server}/admin#/")
-    page.locator("#nav a", has_text="More").wait_for()  # the page draws its tabs after it loads
+    page.locator("#nav a", has_text="More").wait_for(state="attached")  # the page draws its tabs after it loads
+    open_nav(page)
     tabs = page.locator("#nav a").all_inner_texts()
     assert tabs == ["Catalog", "Photos", "Cook", "Add", "Wanted", "Stats", "More"]
     page.click("#nav a[href='#/wanted']")
-    page.locator("#nav a.on", has_text="Wanted").wait_for()  # the tab shows where you are
+    page.locator("#nav a.on", has_text="Wanted").wait_for(state="attached")  # the tab shows where you are
     out = page.locator("#wanted-out")
     out.locator("text=Ui Out Now Book").wait_for()
     assert "€24.50" in out.inner_text()
@@ -119,10 +127,12 @@ def test_wanted_screen_groups_sorts_and_links_safely(server, page):
 
 def test_no_wanted_tab_or_panel_where_it_does_not_belong(server, page):
     page.goto(f"{server}/#/")
-    page.locator("#nav a").first.wait_for()
+    page.locator("#nav a").first.wait_for(state="attached")
+    open_nav(page)
+    assert "Photos" in page.locator("#nav").inner_text()
     assert "Wanted" not in page.locator("#nav").inner_text()  # the public view
     page.goto(f"{server}/admin#/more")
-    page.locator("#nav a.on", has_text="More").wait_for()
+    page.locator("#nav a.on", has_text="More").wait_for(state="attached")
     page.wait_for_load_state("networkidle")
     assert page.locator("#view a[href='#/wanted']").count() == 0  # the tab replaces the More panel
 
@@ -200,7 +210,8 @@ def test_target_fields_and_price_box(server, phone):
 
     # editing: the saved values come back, clearing the ISBN switches the edition off and clearing the target removes the box
     pg.click("#wanted-coming a:has-text('Phone Target Book')")
-    pg.locator("a.btn", has_text="Edit book").click()
+    pg.locator("#bmore").click()
+    pg.locator("#bmenu a", has_text="Edit book").click()
     pg.locator("#bf input[name=target_price]").wait_for()
     assert pg.input_value("#bf input[name=target_price]") == "20.00"
     assert pg.locator("#bf input[name=exact_edition]").is_checked()

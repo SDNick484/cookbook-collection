@@ -80,12 +80,13 @@ def test_heart_on_the_book_page_fills_favorites(server, page, book):
     page.goto(f"{server}/admin#/book/{bid}")
     row = page.locator(f'#rl li[data-id="{ids["Weeknight Dal"]}"]')
     heart = row.locator("button.fav")
-    assert heart.inner_text() == "♡" and heart.get_attribute("aria-pressed") == "false"
-    heart.click()
+    assert heart.get_attribute("aria-pressed") == "false" and not heart.is_visible()   # a phone: it is in the row's menu
+    row.locator("button.more").click()
+    row.locator('.menu [data-flag="fav"]').click()
     row.locator("button.fav.on").wait_for()                          # the page's CSP refuses wait_for_function strings
-    assert heart.inner_text() == "♥"
     assert heart.get_attribute("aria-pressed") == "true" and favorite(ids["Weeknight Dal"]) == 1
-    assert row.locator("button.want").inner_text() == "☆"          # the star is its own flag
+    assert row.locator("button.want").get_attribute("aria-pressed") == "false"          # the star is its own flag
+    assert row.locator('.menu [data-flag="fav"]').get_attribute("aria-pressed") == "true"   # the menu agrees
 
     page.goto(f"{server}/admin#/favorites")
     page.get_by_role("heading", name="Favorites").wait_for()           # a hash change renders after goto returns
@@ -115,6 +116,7 @@ def test_heart_on_the_book_page_fills_favorites(server, page, book):
 def test_editor_checkbox_saves_the_heart(server, page, book):
     bid, ids = book
     page.goto(f"{server}/admin#/book/{bid}")
+    page.locator(f'#rl li[data-id="{ids["Plain Rice"]}"] button.more').click()
     page.locator(f'#rl li[data-id="{ids["Plain Rice"]}"] button.edit').click()
     box = page.locator('dialog input[name="favorite"]')
     assert not box.is_checked()

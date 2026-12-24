@@ -106,13 +106,18 @@ def test_ask_flow(browser, server, book):
     page.fill("#ask-q", "more stew")
     page.press("#ask-q", "Enter")
     page.locator(".ask-a").nth(1).wait_for()
-    second = page.locator('.ask-a[data-turn="1"] li[data-id="1"] button.want')
-    second.click()
+    # On a phone the star is in the row's menu; once set it also shows on the row.
+    second = page.locator('.ask-a[data-turn="1"] li[data-id="1"]')
+
+    def tap_star():
+        second.locator("button.more").click()
+        second.locator('.menu [data-flag="want"]').click()
+    tap_star()
     page.locator('.ask-a[data-turn="1"] li[data-id="1"] button.want.on').wait_for()
     assert puts == [{"want_to_try": True}]
     assert page.locator('.ask-a[data-turn="0"] li[data-id="1"] button.want.on').count() == 0
-    second.click()
-    page.locator('.ask-a[data-turn="1"] li[data-id="1"] button.want:not(.on)').wait_for()
+    tap_star()
+    page.locator('.ask-a[data-turn="1"] li[data-id="1"] button.want:not(.on)').wait_for(state="attached")
     assert puts == [{"want_to_try": True}, {"want_to_try": False}]
     # "Ask instead" from an empty keyword search starts a fresh thread and prefills the input without sending.
     page.goto(f"{server}/admin#/?q=zzzqqxnomatch")
@@ -132,7 +137,7 @@ def test_no_ask_button_when_off(browser, server):
     page.route("**/admin/api/features", lambda r: r.fulfill(
         status=200, content_type="application/json", body=json.dumps({"ask": False})))
     page.goto(f"{server}/admin#/")
-    page.locator("#nav a").first.wait_for()
+    page.locator("#nav a").first.wait_for(state="attached")   # behind the menu button on a phone
     assert page.locator("#ask-top").count() == 0
     page.close()
 

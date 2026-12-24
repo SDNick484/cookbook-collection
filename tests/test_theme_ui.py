@@ -63,7 +63,7 @@ def test_system_follows_the_device(server, page):
     page.locator(".rail .themes").wait_for()
     assert ink(page) == LIGHT
     page.emulate_media(color_scheme="dark")
-    assert ink(page) == DARK
+    page.wait_for_function("(c) => getComputedStyle(document.body).color === c", arg=DARK)   # the event comes a frame later
     assert page.locator('.rail .themes [aria-pressed="true"]').inner_text() == "System"
 
 

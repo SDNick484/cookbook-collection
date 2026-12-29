@@ -9,6 +9,9 @@ BACKUP_TARGET. File names are random (uuid4), so a photo of an editor-only recip
 
 Photos shared from Dinner Log arrive the same way (sync_dl_photos, from the background history pull):
 re-encoded under a name of our own, with `dl_file` naming the Dinner Log file they came from.
+
+The gallery shows one day at a time, and an editor can name a special one ("Christmas breakfast"): `photo_days`. A name
+is public as soon as the day has a photo in the public gallery, and is sent only with such a day (day_names).
 """
 import sqlite3
 import time
@@ -35,7 +38,11 @@ CREATE TABLE IF NOT EXISTS dl_photo_skip (      -- Dinner Log files never to imp
   dl_file TEXT PRIMARY KEY,
   why TEXT NOT NULL,                            -- deleted (an editor removed the copy) | unreadable
   at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS photo_days (         -- days with a name of their own; most have none, and no row
+  day TEXT PRIMARY KEY,                         -- YYYY-MM-DD, the gallery's day (GALLERY_DAY)
+  name TEXT NOT NULL);
 """
+DAY_NAME_MAX = 60
 DL_PHOTO_BATCH = 8       # imports per pull, so a first sync with many photos doesn't hold the lease too long
 DL_PHOTO_BUDGET = 45     # seconds of importing per pull (the lease is dinnerlog.LEASE_TTL, 120)
 DL_PHOTO_MAX_AGE = 600   # cache lifetime of an imported photo's files, so an unshare doesn't linger for a day
@@ -137,8 +144,9 @@ def valid_day(s):
         abort(make_err(400, "Date must be YYYY-MM-DD"))
 
 
+GALLERY_DAY = "coalesce(p.taken_on, substr(p.created_at, 1, 10))"  # an undated photo counts on the day it was added
 GALLERY_SQL = (
-    "SELECT p.id, p.file, p.width, p.height, coalesce(p.taken_on, substr(p.created_at, 1, 10)) AS taken_on, "
+    f"SELECT p.id, p.file, p.width, p.height, {GALLERY_DAY} AS taken_on, "
     "p.caption, r.id AS recipe_id, r.name AS recipe_name, r.page AS recipe_page, b.id AS book_id, "
     "b.title AS book_title FROM recipe_photos p JOIN recipes r ON r.id=p.recipe_id JOIN books b ON b.id=r.book_id"
 )
@@ -147,8 +155,20 @@ GALLERY_SQL = (
 def gallery(private):
     """Every photo, newest first by the day cooked. The public list leaves out recipe websites."""
     sql = GALLERY_SQL + ("" if private else f" WHERE {PUBLIC_BOOKS}") + \
-        " ORDER BY coalesce(p.taken_on, substr(p.created_at, 1, 10)) DESC, p.id DESC"
+        f" ORDER BY {GALLERY_DAY} DESC, p.id DESC"
     return [photo_dict(r) for r in db().execute(sql)]
+
+
+def day_names(photos):
+    """{day: name} for the named days among `photos` only, so a name never tells a visitor about a day whose photos
+    they can't see."""
+    days = {p["taken_on"] for p in photos}
+    return {r["day"]: r["name"] for r in db().execute("SELECT day, name FROM photo_days") if r["day"] in days}
+
+
+def gallery_json(private):
+    photos = gallery(private)
+    return jsonify(photos=photos, days=day_names(photos))
 
 
 @app.get("/photos/<name>")
@@ -163,13 +183,37 @@ def photo_file(name):
 
 @app.get("/api/photos")
 def gallery_public():
-    return jsonify(photos=gallery(private=False))
+    return gallery_json(private=False)
 
 
 @app.get("/admin/api/photos")
 @editor_required
 def gallery_editor():
-    return jsonify(photos=gallery(private=True))
+    return gallery_json(private=True)
+
+
+@app.put("/admin/api/photo-days/<day>")
+@editor_required
+def name_day(day):
+    """Name a day in the gallery, or clear its name with an empty one."""
+    day = valid_day(day) or abort(make_err(400, "Date must be YYYY-MM-DD"))
+    d = request.get_json(force=True)
+    name = d.get("name") if isinstance(d, dict) else None
+    if name is not None and not isinstance(name, str):
+        return make_err(400, "The name must be text")
+    name = clean(name)
+    if name and len(name) > DAY_NAME_MAX:
+        return make_err(400, f"Keep the name to {DAY_NAME_MAX} characters")
+    con = db()
+    if name and not con.execute(f"SELECT 1 FROM recipe_photos p WHERE {GALLERY_DAY}=?", (day,)).fetchone():
+        return make_err(404, "There are no photos on that day")
+    if name:
+        con.execute("INSERT INTO photo_days(day, name) VALUES (?,?) ON CONFLICT(day) DO UPDATE SET name=excluded.name",
+                    (day, name))
+    else:
+        con.execute("DELETE FROM photo_days WHERE day=?", (day,))
+    con.commit()
+    return jsonify(day=day, name=name or None)
 
 
 @app.get("/admin/api/recipes/<int:rid>/photos")

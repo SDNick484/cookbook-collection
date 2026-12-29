@@ -254,7 +254,7 @@ async function route() {
     if (m && m[2] === "edit" && ADMIN) return await editView(+m[1]);
     if (m && m[2] === "index" && ADMIN) return await indexView(+m[1]);
     if (m) return await bookView(+m[1], new URLSearchParams(qs || "").get("recipe"));
-    if (path === "photos") return await photosView();
+    if (path === "photos") return await photosView(new URLSearchParams(qs).get("day"));
     if (path === "add" && ADMIN) return await addView();
     if (path === "try" && ADMIN) return await tryView();
     if (path === "favorites" && ADMIN) return await bestView("favorites");
@@ -1112,50 +1112,121 @@ function lightbox(list, i) {
   openModal(d, "[data-close]");
 }
 
-/* ---------- photo gallery: everything we've cooked, newest first ---------- */
-const photoYear = (p) => (p.taken_on || "").slice(0, 4);
-async function photosView() {
-  const all = (await api("photos")).photos;  // already newest first
-  if (!S.photoFilter) S.photoFilter = { book: "", year: "" };
-  const F = S.photoFilter;
-  const books = [...new Map(all.map((p) => [p.book_id, p.book_title])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: "base" }));
-  const years = [...new Set(all.map(photoYear).filter(Boolean))].sort().reverse();
-  if (F.book && !books.some(([id]) => String(id) === F.book)) F.book = "";  // a filter left from an earlier visit
-  if (F.year && !years.includes(F.year)) F.year = "";
-  const count = (fn) => all.filter(fn).length;
-  view.innerHTML = `
-    <div class="section-h"><h2>What we've cooked <span class="muted small" id="pcount"></span></h2></div>
-    ${all.length ? `<div class="controls">
-      <select id="pbook" aria-label="Cookbook"><option value="">All cookbooks</option>${books.map(([id, t]) =>
-        `<option value="${id}">${esc(t)} (${count((p) => p.book_id === id)})</option>`).join("")}</select>
-      <select id="pyear" aria-label="Year"><option value="">All years</option>${years.map((y) =>
-        `<option value="${y}">${y} (${count((p) => photoYear(p) === y)})</option>`).join("")}</select>
-    </div>` : ""}
-    <div class="photos gallery" id="pgal"></div>`;
+/* ---------- Photos: what we've cooked, one day at a time, newest first ---------- */
+const longDay = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "long", day: "numeric", year: +d.slice(0, 4) === new Date().getFullYear() ? undefined : "numeric" });
+const dayHref = (d) => `#/photos?day=${d}`;
+// [{day, name, dishes: [{…photo, photos: [photo]}]}]: a day is one entry, and a dish has all its photos of that day.
+function photoDays(photos, names) {
+  const days = [];
+  photos.forEach((p, i) => {
+    let d = days[days.length - 1];
+    if (!d || d.day !== p.taken_on) days.push(d = { day: p.taken_on, name: names[p.taken_on] || "", dishes: [] });
+    let dish = d.dishes.find((x) => x.recipe_id === p.recipe_id);
+    if (!dish) d.dishes.push(dish = { ...p, photos: [] });
+    dish.photos.push({ ...p, i });   // i: its place in the viewer
+  });
+  return days;
+}
+// An ordinary day is headed by its dish. A named day is headed by its name, and one with several dishes by its date.
+function dayHTML(d, first) {
+  const solo = d.dishes.length === 1 && !d.name, date = longDay(d.day);
+  const when = `<time datetime="${d.day}">${date}</time>`;
+  const dt = ADMIN ? `<button type="button" class="dname" aria-label="${date}: ${d.name ? "change the day's name" : "name this day"}">${when}${ic("pen")}</button>` : when;
+  const head = d.name ? `<h2 class="big">${esc(d.name)}</h2><p class="dt">${dt}</p>`
+    : solo ? `<p class="dt">${dt}</p>` : `<h2 class="dt">${dt}</h2>`;
+  return d.dishes.map((r, n) => {
+    const h = solo ? "h2" : "h3";
+    return `<article class="dish">
+      <div class="shots">${r.photos.map((p, k) => `<button type="button" class="shot" data-i="${p.i}" style="--ar:${p.width && p.height ? (p.width / p.height).toFixed(4) : ".75"}"
+        aria-label="View ${esc(p.recipe_name)} full size"><img src="${esc(p.url)}" alt="${esc(p.recipe_name)}" ${first && !n && !k ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></button>`).join("")}</div>
+      <div class="said">${n ? "" : `<div class="dhead">${head}</div>`}
+        <${h} class="${solo ? "big" : "mid"}"><a href="#/book/${r.book_id}?recipe=${r.recipe_id}">${esc(r.recipe_name)}</a></${h}>
+        <p class="from"><a href="#/book/${r.book_id}">${esc(r.book_title)}</a>${r.recipe_page ? ` <span class="pg">p. ${esc(r.recipe_page)}</span>` : ""}</p>
+        ${r.photos.filter((p) => p.caption).map((p) => `<p class="cap">${esc(p.caption)}</p>`).join("")}</div></article>`;
+  }).join("");
+}
+async function photosView(at) {
+  const res = await api("photos"), all = res.photos;   // already newest first
+  const days = photoDays(all, res.days || {}), years = [...new Set(days.map((d) => d.day.slice(0, 4)))];
   if (!all.length) {
-    $("#pgal").outerHTML = `<div class="empty">No photos yet.${ADMIN ? " Add some from a recipe's menu on its book's page." : ""}</div>`;
+    view.innerHTML = `<h1 class="dtitle">What we've cooked</h1><div class="empty">No photos yet.${ADMIN ? " Add some from a recipe's menu on its book's page." : ""}</div>`;
     return;
   }
-  const draw = () => {
-    const list = all.filter((p) => (!F.book || String(p.book_id) === F.book) && (!F.year || photoYear(p) === F.year));
-    $("#pcount").textContent = list.length === all.length ? all.length : `${list.length} of ${all.length}`;
-    const gal = $("#pgal");
-    gal.innerHTML = list.length ? list.map((p, i) => `<figure class="pcard">
-        <button class="ph" data-i="${i}" aria-label="View ${esc(p.recipe_name)}"><img loading="lazy" src="${esc(p.thumb)}" alt="${esc(p.recipe_name)}"
-          ${p.width && p.height ? `width="${p.width}" height="${p.height}"` : ""}></button>
-        <figcaption><a class="pn" href="#/book/${p.book_id}">${esc(p.recipe_name)}</a>
-          <a class="pb" href="#/book/${p.book_id}">${esc(p.book_title)}${p.recipe_page ? ` · p. ${esc(p.recipe_page)}` : ""}</a>
-          <span class="pd">${fmtDay(p.taken_on)}</span>${p.caption ? `<span class="pc">${esc(p.caption)}</span>` : ""}</figcaption></figure>`).join("")
-      : `<div class="empty">No photos match those filters. <button type="button" class="linkish" id="pclear">Show all</button></div>`;
-    $$(".ph", gal).forEach((el) => el.onclick = () => lightbox(list, +el.dataset.i));
-    if ($("#pclear")) $("#pclear").onclick = () => { F.book = F.year = ""; $("#pbook").value = $("#pyear").value = ""; draw(); };
+  const label = (d) => [longDay(d.day), d.name || d.dishes.map((r) => r.recipe_name).join(", ")].join(": ");
+  view.innerHTML = `<div class="days" id="days">
+    <h1 class="dtitle">What we've cooked</h1>
+    ${days.map((d, i) => `<section class="day" data-day="${d.day}" tabindex="-1" aria-label="${esc(label(d))}">${dayHTML(d, !i)}</section>`).join("")}
+    ${days.length > 1 ? `<nav class="dnav" aria-label="Days"><div class="dbar">
+      ${years.length > 1 && days.length > 12 ? `<label class="fp"><span class="lb"><span class="v" id="dyear"></span>${ic("down")}</span><select aria-label="Go to a year">${years.map((y) => `<option>${y}</option>`).join("")}</select></label>` : ""}
+      <div class="dstrip">${years.map((y) => `<div class="dyr"><span>${y}</span><ul>${days.filter((d) => d.day.startsWith(y)).map((d) =>
+        `<li><a href="${dayHref(d.day)}" data-day="${d.day}" aria-label="${esc(label(d))}" title="${esc(label(d))}"><img loading="lazy" src="${esc(d.dishes[0].thumb)}" alt=""></a></li>`).join("")}</ul></div>`).join("")}</div>
+    </div></nav>` : ""}</div>`;
+  const root = $("#days"), strip = $(".dstrip", root), pick = $(".dbar select", root);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let now = -1;
+  // The address follows the day, so Back from a book returns to it and the address can be sent to someone.
+  const keep = debounce(() => {
+    if (root.isConnected && currentRoute() === "photos") history.replaceState(null, "", now ? dayHref(days[now].day) : "#/photos");
+  }, 200);
+  const mark = (i) => {
+    if (i === now || i < 0) return;
+    now = i; keep();
+    if (!strip) return;
+    $$("a", strip).forEach((a, n) => n === i ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+    const a = $("[aria-current]", strip), box = strip.getBoundingClientRect(), r = a.getBoundingClientRect();
+    strip.scrollTo({ left: strip.scrollLeft + r.left - box.left - (box.width - r.width) / 2, behavior: calm ? "auto" : "smooth" });
+    if (pick) $("#dyear").textContent = pick.value = days[i].day.slice(0, 4);
   };
-  $("#pbook").value = F.book; $("#pyear").value = F.year;
-  $("#pbook").onchange = (e) => { F.book = e.target.value; draw(); };
-  $("#pyear").onchange = (e) => { F.year = e.target.value; draw(); };
-  draw();
+  const sections = $$(".day", root);
+  const go = (i, focus) => {
+    if (i < 0 || i >= days.length) return;
+    // A long way off: arrive at once, so the photos in between are not all fetched on the way past.
+    sections[i].scrollIntoView({ behavior: calm || Math.abs(i - now) > 1 ? "auto" : "smooth", block: "start" });
+    if (focus) sections[i].focus({ preventScroll: true });
+  };
+  photosView.step = (n) => root.isConnected && go(now + n);
+  // The current day is the one under a line 40% down the window.
+  const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) mark(sections.indexOf(e.target)); }), { rootMargin: "-40% 0px -60% 0px" });
+  sections.forEach((s) => seen.observe(s));
+  root.onclick = (e) => {
+    const a = e.target.closest(".dstrip a"), shot = e.target.closest(".shot"), name = e.target.closest(".dname");
+    if (shot) lightbox(all, +shot.dataset.i);
+    else if (name) nameDay(name.closest(".day"));
+    else if (a && !(e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); go(days.findIndex((d) => d.day === a.dataset.day), !e.detail); }   // from the keyboard, focus goes along
+  };
+  if (pick) pick.onchange = () => go(days.findIndex((d) => d.day.startsWith(pick.value)));
+  // Editors: the date becomes a field. An empty name takes it off again.
+  const nameDay = (sec) => {
+    const d = days[sections.indexOf(sec)], head = $(".dhead", sec);
+    const back = () => { sec.innerHTML = dayHTML(d, d === days[0]); $(".dname", sec).focus({ preventScroll: true }); };
+    head.innerHTML = `<form class="dform"><label class="f">Name for ${longDay(d.day)}<input name="n" maxlength="60" autocomplete="off" value="${esc(d.name)}"></label>
+      <div class="actions"><button class="primary">Save</button><button type="button" data-no>Cancel</button></div>
+      <p class="small muted">Everyone who can see the photos sees the name.${d.name ? " Leave it empty to remove it." : ""}</p></form>`;
+    const f = $("form", head);
+    f.elements.n.focus({ preventScroll: true }); f.elements.n.select();
+    $("[data-no]", f).onclick = back;
+    f.onkeydown = (e) => { if (e.key === "Escape") back(); };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      busy($(".primary", f), async () => {
+        d.name = (await api("photo-days/" + d.day, { method: "PUT", body: { name: f.elements.n.value } })).name || "";
+        back();
+        sec.setAttribute("aria-label", label(d));
+        const a = strip && $(`a[data-day="${d.day}"]`, strip);
+        if (a) { a.title = label(d); a.setAttribute("aria-label", label(d)); }
+      });
+    };
+  };
+  const from = days.findIndex((d) => d.day === at);
+  mark(Math.max(from, 0));
+  if (from > 0) sections[from].scrollIntoView({ block: "start" });
 }
+// ← and → step a day newer or older, except while typing, in a dialog, or in a menu.
+document.addEventListener("keydown", (e) => {
+  if (!photosView.step || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (e.target.closest("input, select, textarea, dialog, .menu") || $("dialog:modal")) return;
+  if ($("#days")) { e.preventDefault(); photosView.step(e.key === "ArrowRight" ? 1 : -1); }
+});
 
 function recipeDialog(r, bookId, done) {
   const d = document.createElement("dialog");

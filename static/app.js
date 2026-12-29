@@ -339,7 +339,7 @@ async function homeView() {
     <p class="summary" id="summary" role="status"></p>
     <div id="recipes"></div>
     <div class="grid" id="grid"></div>
-    <footer class="foot">${footText()}${themeHTML()}</footer>`;
+    <footer class="foot wait">${footText()}${themeHTML()}</footer>`;   // shown once the first answer is drawn: a phone would see it jump up and down
   // The filters: each pill is a real <select> lying over its own label, with an × once it is set.
   const drawPills = () => {
     const had = document.activeElement && document.activeElement.closest("#pills") ? document.activeElement.id : "";
@@ -436,7 +436,9 @@ async function homeView() {
   };
   S.reload = () => load().catch((e) => toast(e.message));
   $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; if ($("#pills")) S.reload(); }, 220));
-  await load();
+  try { await load(); }
+  catch (e) { const sum = view.querySelector("#summary"); if (sum) sum.textContent = e.message; }   // the page stays usable: the search and the footer are still there
+  finally { const foot = view.querySelector("footer.foot"); if (foot) foot.classList.remove("wait"); }
   if (!S.q && !$("#askp").open && !/Mobi|Android/.test(navigator.userAgent)) $("#q").focus();
 }
 

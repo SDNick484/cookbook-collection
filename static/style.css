@@ -127,7 +127,7 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 .ing span { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .ing.on { background: var(--ctl); box-shadow: var(--sh-btn); }
 @media (hover: hover) and (pointer: fine) { #nav a:not(.on):hover, .ing:not(.on):hover { background: var(--hov); color: var(--ink); } }
-.foot { margin: 0; padding: 10px 9px 16px; font-size: var(--small); color: var(--muted); } footer.foot { display: none; } .foot .seg { display: flex; margin-top: 10px; } .foot .seg button { flex: 1; padding: 0 8px; font-size: var(--small); }
+footer.foot.wait { display: none; } .foot { margin: 0; padding: 10px 9px 16px; font-size: var(--small); color: var(--muted); } footer.foot { display: none; } .foot .seg { display: flex; margin-top: 10px; } .foot .seg button { flex: 1; padding: 0 8px; font-size: var(--small); }
 .page { display: flow-root; margin: 8px 8px 8px 0; min-height: calc(100dvh - 16px); background: var(--panel); border-radius: var(--r2); box-shadow: var(--sh-panel); padding-bottom: 64px; min-width: 0; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 .wrap > h1:first-child:not(.vh) { padding-top: 26px; }

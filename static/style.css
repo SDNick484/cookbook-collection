@@ -130,6 +130,11 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 footer.foot.wait { display: none; } .foot { margin: 0; padding: 10px 9px 16px; font-size: var(--small); color: var(--muted); } footer.foot { display: none; } .foot .seg { display: flex; margin-top: 10px; } .foot .seg button { flex: 1; padding: 0 8px; font-size: var(--small); }
 .page { display: flow-root; margin: 8px 8px 8px 0; min-height: calc(100dvh - 16px); background: var(--panel); border-radius: var(--r2); box-shadow: var(--sh-panel); padding-bottom: 64px; min-width: 0; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
+/* No class on body yet: the layout isn't chosen (route() in app.js), so the panel isn't painted, or it would move.
+   If that lasts, say so; the note is laid over the page and moves nothing. */
+body:not([class]) .page { visibility: hidden; }
+body:not([class])::after { content: "Loading…"; position: fixed; inset: 40% 0 auto; text-align: center; color: var(--soft); animation: late 0s 1s backwards; }
+@keyframes late { from { visibility: hidden; } }
 .wrap > h1:first-child:not(.vh) { padding-top: 26px; }
 .back { display: inline-flex; align-items: center; gap: 5px; min-height: max(28px, calc(var(--h) - 8px)); padding: 0 12px 0 9px; margin: 14px 0; border-radius: 99px; background: var(--ctl); box-shadow: var(--sh-btn); font-size: var(--small); text-decoration: none; max-width: 100%; }
 .back svg.i { width: 14px; height: 14px; color: var(--muted); }

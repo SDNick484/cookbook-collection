@@ -254,3 +254,113 @@ def test_home_empty_search_footer_follows_message(browser, server, book):
     foot = footer_box(page)
     gap = foot["y"] - (msg["y"] + msg["height"])
     assert 0 <= gap <= 60, f"footer is {gap:.0f}px below the empty message"
+
+
+# --- A recipe address opened directly: the layout is chosen once, and every way out shows the page ------------
+
+DESKTOP = {"width": 1280, "height": 900}
+NO_RECIPE = "f" * 32
+
+
+@pytest.fixture(scope="module")
+def recipe_uids(book):
+    """An index-only recipe (in `book`) and a public house recipe with its own page."""
+    c = A.app.test_client()
+    made = c.post("/admin/api/house/recipes", json={
+        "name": "Direct Link Soup", "ingredients": [{"item": "water"}, {"item": "salt"}],
+        "steps": [{"text": "Boil the water."}, {"text": "Add the salt."}]})
+    assert made.status_code == 201, made.json
+    con = A.connect()
+    was = con.execute("SELECT visibility FROM books WHERE kind='house'").fetchone()[0]
+    con.execute("UPDATE books SET visibility='public' WHERE kind='house'")   # a visitor may read it
+    con.commit()
+    index_only = con.execute("SELECT uid FROM recipes WHERE book_id=? AND name='Test Stew'", (book,)).fetchone()[0]
+    house = con.execute("SELECT uid FROM recipes WHERE id=?", (made.json["id"],)).fetchone()[0]
+    con.close()
+    yield {"index": index_only, "house": house}
+    assert c.delete(f"/admin/api/recipes/{made.json['id']}").status_code == 200
+    con = A.connect()
+    con.execute("UPDATE books SET visibility=? WHERE kind='house'", (was,))
+    con.commit()
+    con.close()
+
+
+@pytest.fixture
+def new_page(browser):
+    contexts = []
+
+    def make(viewport=DESKTOP):
+        contexts.append(browser.new_context(viewport=viewport))
+        return contexts[-1].new_page()
+
+    yield make
+    for ctx in contexts:
+        ctx.close()
+
+
+@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["desktop", "phone"])
+@pytest.mark.parametrize("kind", ["index", "house"])
+def test_recipe_direct_link_has_no_layout_shift(new_page, server, book, recipe_uids, kind, viewport):
+    page = new_page(viewport)
+    page.add_init_script("(" + SHIFT_JS + ")()")
+    held = []
+    page.route(re.compile(r".*/api/recipes/by-uid/.*"), lambda route: held.append(route))
+    for visit in ("first", "repeat"):
+        page.goto("about:blank")
+        page.goto(f"{server}/#/recipe/{recipe_uids[kind]}")
+        page.wait_for_timeout(700)  # the recipe request is held: whatever is painted while loading is on screen
+        held.pop().continue_()
+        page.wait_for_selector("#rl li" if kind == "index" else "article.recipe", timeout=10000)
+        page.wait_for_timeout(1000)
+        total = page.evaluate("() => window.__shift")
+        entries = page.evaluate("() => window.__shiftEntries")
+        assert total < 0.1, f"{visit} visit: layout shift {total:.3f} over {entries} entries (hadRecentInput included)"
+        assert page.locator("main.page").is_visible()
+        assert page.evaluate("() => document.body.className") == ("s-page" if kind == "index" else "s-recipe")
+        assert (f"#/book/{book}" in page.url) == (kind == "index")
+
+
+@pytest.mark.parametrize("answer,message", [
+    (None, "isn't in the public catalog"),
+    (lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "Recipe exploded"}'),
+     "Recipe exploded"),
+    (lambda route: route.abort(), "Couldn't reach the server"),
+    (lambda route: route.fulfill(status=200, content_type="application/json", body="{}"), "undefined"),
+], ids=["404", "500", "no-answer", "thrown-error"])
+def test_recipe_direct_link_error_is_shown(new_page, server, recipe_uids, answer, message):
+    page = new_page()
+    if answer:
+        page.route("**/api/recipes/by-uid/*", answer)
+    page.goto(f"{server}/#/recipe/{recipe_uids['house'] if answer else NO_RECIPE}")
+    assert message in page.locator("main.page .empty").inner_text(timeout=5000)
+
+
+def test_recipe_that_never_answers_says_it_is_loading(new_page, server, recipe_uids):
+    page = new_page()
+    held = []
+    page.route("**/api/recipes/by-uid/*", lambda route: held.append(route))
+    page.goto(f"{server}/#/recipe/{recipe_uids['house']}")
+    page.wait_for_function("""() => { const s = getComputedStyle(document.body, '::after');
+        return s.content.includes('Loading') && s.visibility === 'visible'; }""", timeout=5000)
+    assert page.locator("main.page").is_hidden()
+    # leaving while it waits shows the next page, with no loading note left over
+    page.evaluate("() => { location.hash = '#/photos'; }")
+    page.locator("main.page").wait_for(timeout=5000)
+    assert page.evaluate("() => getComputedStyle(document.body, '::after').content") == "none"
+
+
+@pytest.mark.parametrize("path", ["admin#/recipe/new", "admin#/recipe/{house}/edit", "#/recipe/{house}/edit"],
+                         ids=["new", "edit", "sent-to-admin"])
+def test_recipe_editor_addresses_are_shown(new_page, server, recipe_uids, path):
+    page = new_page()
+    page.goto(f"{server}/{path.format(**recipe_uids)}")
+    page.wait_for_selector("main.page h1", timeout=10000)
+    assert "/admin#/recipe/" in page.url
+
+
+def test_admin_not_signed_in_message_is_shown(new_page, server, recipe_uids):
+    page = new_page()
+    page.route("**/admin/api/me", lambda route: route.fulfill(
+        status=401, content_type="application/json", body='{"error": "Sign in to edit"}'))
+    page.goto(f"{server}/admin#/recipe/{recipe_uids['house']}")
+    assert "not signed in" in page.locator("main.page .empty").inner_text(timeout=5000)

@@ -86,10 +86,11 @@ function openModal(d, first) {
 // Placeholder-cover colours: each keeps the cream title and the dimmed author line at 4.5:1 or better (WCAG AA).
 const SPINES = ["#7a3b2e", "#2f5d50", "#3f4e78", "#7a5c22", "#5b3a5e", "#2d5a73", "#6b4a32", "#4a6a3a", "#8b3c4f", "#355c5c"];
 function spine(t) { let h = 0; for (const c of t || "") h = (h * 31 + c.charCodeAt(0)) >>> 0; return SPINES[h % SPINES.length]; }
-function coverHTML(b) {
+// `large` where the cover is drawn big (the book page): everywhere else it gets the small copy.
+function coverHTML(b, large) {
   if (b.kind === "house" && !b.cover) return `<div class="cover ph house"><span class="t">${esc(b.title)}</span><span class="a">Our recipes</span></div>`;
   if (b.kind === "online" && !b.cover) return `<div class="cover ph web"><span class="t">${esc(b.title)}</span><span class="a">🌐 ${esc(b.site || "")}</span></div>`;
-  if (b.cover) return `<div class="cover"><img loading="lazy" src="/covers/${esc(b.cover)}" alt=""></div>`;
+  if (b.cover) return `<div class="cover"><img loading="lazy" src="/${large ? "covers" : "covers-small"}/${esc(b.cover)}" alt=""></div>`;
   return `<div class="cover ph" style="background:${spine(b.title)}"><span class="t">${esc(b.title)}</span><span class="a">${esc((b.authors || [])[0] || "")}</span></div>`;
 }
 const byline = (b) => (b.authors || []).join(", ");
@@ -847,7 +848,7 @@ async function bookView(id, focus) {
     <div class="pstrip"><a class="back" href="${backTo}">${ic("left")}${backText}</a>
       ${main ? `<div class="actions">${more ? `${menuButton("More for this book", "btn", "bmore")}<div class="menu" popover id="bmenu"><h2>${esc(b.title)}</h2>${more}</div>` : ""}${main}</div>` : ""}</div>
     <div class="bh">
-      <div>${coverHTML(b)}</div>
+      <div>${coverHTML(b, true)}</div>
       <div class="bt"><h1 class="${b.title.length > 60 ? "long" : ""}">${esc(b.title)}</h1>
         ${b.subtitle ? `<p class="sub">${esc(b.subtitle)}</p>` : ""}
         ${(b.authors || []).length ? `<div class="authors">${b.authors.map((a) => `<a href="#/?author=${encodeURIComponent(a)}">${esc(a)}</a>`).join("")}</div>` : ""}</div>

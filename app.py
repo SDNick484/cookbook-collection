@@ -868,6 +868,22 @@ def covers(p):
     return send_from_directory(COVER_DIR, p, max_age=86400)
 
 
+@app.get("/covers-small/<path:p>")
+def small_covers(p):
+    """The copy of /covers/<p> for where a cover is drawn small: made on the first request and kept. The original is
+    sent when there is nothing to shrink or the copy can't be made. Open to whoever can read /covers/."""
+    # A plain file name of a file that is in the cover folder: nothing else is read, and nothing is written for it.
+    if p.startswith(".") or "/" in p or "\\" in p or not os.path.isfile(COVER_DIR / p):
+        abort(404)
+    copy = small_cover_path(p)
+    try:
+        if make_small_cover(COVER_DIR / p, copy):
+            return send_from_directory(copy.parent, copy.name, max_age=86400)
+    except Exception as e:  # noqa: BLE001 — a damaged file or a full disk: the original still shows
+        app.logger.warning("no small copy of cover %s: %s", p, e)
+    return send_from_directory(COVER_DIR, p, max_age=86400)
+
+
 @app.get("/healthz")
 def healthz():
     """Deep health check. Unauthenticated, so it says as little as possible: 200 {"ok": true, "fts": ...} when the
@@ -1465,7 +1481,8 @@ def delete_book(book_id):
     rec.finish()
     con.commit()
     if row["cover"]:
-        (COVER_DIR / row["cover"]).unlink(missing_ok=True)
+        for f in cover_files(row["cover"]):
+            f.unlink(missing_ok=True)
     photos.unlink(photo_files)
     return jsonify(ok=True)
 
@@ -1625,8 +1642,57 @@ def store_cover(book_id, raw):
     old = con.execute("SELECT cover FROM books WHERE id=?", (book_id,)).fetchone()
     con.execute("UPDATE books SET cover=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (name, book_id))
     if old and old["cover"]:
-        (COVER_DIR / old["cover"]).unlink(missing_ok=True)
+        for f in cover_files(old["cover"]):
+            f.unlink(missing_ok=True)
     return name
+
+
+SMALL_COVER_WIDTH = 240  # the grid draws a cover about 96-140 px wide
+
+
+def small_cover_path(name):
+    """Where the small copy of the cover file `name` is kept. Beside covers/, not inside it: app-backup copies and
+    counts everything under covers/, and these can always be made again."""
+    return COVER_DIR.parent / "covers-small" / f"{name}.jpg"
+
+
+def cover_files(name):
+    """Everything on disk for one cover, the original first: what to unlink when it is replaced or deleted."""
+    return [COVER_DIR / name, small_cover_path(name)]
+
+
+def make_small_cover(src, dest):
+    """Make `dest` from `src` unless it is there already. False when `src` is narrow enough to be sent as it is."""
+    from PIL import ImageOps
+    if dest.is_file():
+        return True
+    dest.parent.mkdir(exist_ok=True)
+    with open(dest.parent / ".lock", "w") as lock:
+        # One resize at a time across threads and workers: it bounds memory, and requests that arrive together for
+        # one file find the copy made by the first.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if dest.is_file():
+            return True
+        img = open_image(src.read_bytes())
+        sideways = img.getexif().get(0x0112) in (5, 6, 7, 8)  # EXIF orientation: stored turned a quarter
+        if (img.height if sideways else img.width) <= SMALL_COVER_WIDTH:
+            return False
+        img.draft("RGB", (SMALL_COVER_WIDTH, SMALL_COVER_WIDTH))  # a JPEG is decoded at 1/2, 1/4 or 1/8 size
+        if img.mode not in ("RGB", "L", "CMYK"):
+            img = img.convert("RGB")
+        box = (SMALL_COVER_WIDTH, 5 * SMALL_COVER_WIDTH)
+        img.thumbnail(box[::-1] if sideways else box)
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+        try:
+            img.save(tmp, "JPEG", quality=80, optimize=True)
+            os.replace(tmp, dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+    if not src.is_file():  # deleted or replaced while the copy was being made
+        dest.unlink(missing_ok=True)
+        return False
+    return True
 
 
 def _allowed_cover_url(url):

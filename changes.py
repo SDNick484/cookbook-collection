@@ -640,7 +640,7 @@ def _remove(con, rec, kind, uid, fp, label, after=None):
         con.execute("DELETE FROM authors WHERE id NOT IN (SELECT author_id FROM book_authors)")
         con.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM book_tags)")
         if cover:
-            rec.files.append(core.COVER_DIR / cover)
+            rec.files += core.cover_files(cover)
     else:
         if con.execute("SELECT 1 FROM locations WHERE parent_id=?", (id_,)).fetchone():
             raise Conflict(f"The shelf “{label}” has shelves under it now.")

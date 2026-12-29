@@ -5,6 +5,7 @@ slow response), and checks that the user sees a toast with the server's message 
 that the control is usable again afterwards. Skipped when Playwright or Chromium
 isn't installed.
 """
+import io
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 ROOT = Path(__file__).resolve().parents[1]
@@ -254,3 +256,33 @@ def test_home_empty_search_footer_follows_message(browser, server, book):
     foot = footer_box(page)
     gap = foot["y"] - (msg["y"] + msg["height"])
     assert 0 <= gap <= 60, f"footer is {gap:.0f}px below the empty message"
+
+
+def test_home_grid_asks_for_no_full_size_covers(browser, server):
+    """The grid draws covers at about 96x145, so it asks for the small copies; the book page, which draws
+    one large, asks for the full file."""
+    c = A.app.test_client()
+    bid = c.post("/admin/api/books", json={"title": "Aaa Covered Book", "authors": "Aaa Aaa"}).json["id"]
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 1200), "#884422").save(buf, "JPEG")
+    r = c.post(f"/admin/api/books/{bid}/cover", data={"file": (io.BytesIO(buf.getvalue()), "c.jpg")},
+               content_type="multipart/form-data")
+    name = r.json["cover"]
+
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    asked = []
+    page.on("request", lambda q: asked.append(q.url.replace(server, "")) if "/covers" in q.url else None)
+    page.goto(f"{server}/#/?q=Aaa+Covered+Book")
+    img = page.locator("#grid .card .cover img").first
+    img.wait_for(timeout=10000)
+    page.wait_for_function("() => { const i = document.querySelector('#grid .card .cover img'); "
+                           "return i.complete && i.naturalWidth > 0; }")
+    assert img.evaluate("i => i.naturalWidth") == 240
+    assert asked == [f"/covers-small/{name}"]
+
+    asked.clear()
+    page.goto(f"{server}/#/book/{bid}")
+    page.wait_for_function("() => { const i = document.querySelector('.bh .cover img'); "
+                           "return i && i.complete && i.naturalWidth > 0; }")
+    assert asked == [f"/covers/{name}"]
+    page.close()

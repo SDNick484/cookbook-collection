@@ -15,7 +15,7 @@ apk_packages = ["python3", "py3-flask", "py3-gunicorn", "py3-pillow", "py3-jwt",
 data_dirs = ["/var/lib/cookbooks"]
 build = ["sh", "deploy/build.sh"]
 # Changes to these alone don't change what runs, so they don't need a deploy.
-ignore_paths = [".github", "CLAUDE.md", "PRODUCT.md", "README.md", "docs", "installer", "requirements-dev.txt", "requirements-ui.txt", "ruff.toml", "tests"]
+ignore_paths = [".github", ".impeccable", "CLAUDE.md", "DESIGN.md", "PRODUCT.md", "README.md", "docs", "installer", "requirements-dev.txt", "requirements-ui.txt", "ruff.toml", "tests"]
 
 # No migrate: the app creates and migrates its schema when it starts. The nightly backup and the
 # health check run as root and cover other apps on the server too, so they stay the copies the

@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T07:46:19Z",
+  "title": "Design System: Cookbook Collection",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Shelf Paper",
+        "canonical": "#f4efe6",
+        "tonalRamp": [
+          "oklch(15% 0.005 82)",
+          "oklch(26% 0.009 82)",
+          "oklch(38% 0.012 82)",
+          "oklch(49% 0.013 82)",
+          "oklch(61% 0.013 82)",
+          "oklch(72% 0.012 82)",
+          "oklch(84% 0.009 82)",
+          "oklch(95% 0.005 82)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Page Card",
+        "canonical": "#fbf8f2",
+        "tonalRamp": [
+          "oklch(15% 0.003 85)",
+          "oklch(26% 0.006 85)",
+          "oklch(38% 0.008 85)",
+          "oklch(49% 0.008 85)",
+          "oklch(61% 0.008 85)",
+          "oklch(72% 0.008 85)",
+          "oklch(84% 0.006 85)",
+          "oklch(95% 0.003 85)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#2a2520",
+        "tonalRamp": [
+          "oklch(15% 0.005 67)",
+          "oklch(26% 0.008 67)",
+          "oklch(38% 0.010 67)",
+          "oklch(49% 0.012 67)",
+          "oklch(61% 0.012 67)",
+          "oklch(72% 0.010 67)",
+          "oklch(84% 0.008 67)",
+          "oklch(95% 0.005 67)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#4f473f",
+        "tonalRamp": [
+          "oklch(15% 0.007 67)",
+          "oklch(26% 0.012 67)",
+          "oklch(38% 0.015 67)",
+          "oklch(49% 0.017 67)",
+          "oklch(61% 0.017 67)",
+          "oklch(72% 0.015 67)",
+          "oklch(84% 0.012 67)",
+          "oklch(95% 0.007 67)"
+        ]
+      },
+      "ink-hover": {
+        "role": "neutral",
+        "displayName": "Ink, hovered",
+        "canonical": "#3b3631",
+        "tonalRamp": [
+          "oklch(15% 0.004 67)",
+          "oklch(26% 0.008 67)",
+          "oklch(38% 0.010 67)",
+          "oklch(49% 0.011 67)",
+          "oklch(61% 0.011 67)",
+          "oklch(72% 0.010 67)",
+          "oklch(84% 0.008 67)",
+          "oklch(95% 0.004 67)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#675e54",
+        "tonalRamp": [
+          "oklch(15% 0.008 70)",
+          "oklch(26% 0.013 70)",
+          "oklch(38% 0.017 70)",
+          "oklch(49% 0.019 70)",
+          "oklch(61% 0.019 70)",
+          "oklch(72% 0.017 70)",
+          "oklch(84% 0.013 70)",
+          "oklch(95% 0.008 70)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Ruled Line",
+        "canonical": "#e2d9ca",
+        "tonalRamp": [
+          "oklch(15% 0.009 81)",
+          "oklch(26% 0.016 81)",
+          "oklch(38% 0.020 81)",
+          "oklch(49% 0.022 81)",
+          "oklch(61% 0.022 81)",
+          "oklch(72% 0.020 81)",
+          "oklch(84% 0.016 81)",
+          "oklch(95% 0.009 81)"
+        ]
+      },
+      "chip": {
+        "role": "neutral",
+        "displayName": "Chip Linen",
+        "canonical": "#ece4d6",
+        "tonalRamp": [
+          "oklch(15% 0.008 82)",
+          "oklch(26% 0.014 82)",
+          "oklch(38% 0.018 82)",
+          "oklch(49% 0.020 82)",
+          "oklch(61% 0.020 82)",
+          "oklch(72% 0.018 82)",
+          "oklch(84% 0.014 82)",
+          "oklch(95% 0.008 82)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "#f0eadf",
+        "tonalRamp": [
+          "oklch(15% 0.006 83)",
+          "oklch(26% 0.011 83)",
+          "oklch(38% 0.014 83)",
+          "oklch(49% 0.016 83)",
+          "oklch(61% 0.016 83)",
+          "oklch(72% 0.014 83)",
+          "oklch(84% 0.011 83)",
+          "oklch(95% 0.006 83)"
+        ]
+      },
+      "page-rust": {
+        "role": "primary",
+        "displayName": "Page Rust",
+        "canonical": "#a2412b",
+        "tonalRamp": [
+          "oklch(15% 0.054 34)",
+          "oklch(26% 0.093 34)",
+          "oklch(38% 0.119 34)",
+          "oklch(49% 0.132 34)",
+          "oklch(61% 0.132 34)",
+          "oklch(72% 0.119 34)",
+          "oklch(84% 0.093 34)",
+          "oklch(95% 0.054 34)"
+        ]
+      },
+      "page-rust-tint": {
+        "role": "primary",
+        "displayName": "Page Rust tint",
+        "canonical": "#f1e4dc",
+        "tonalRamp": [
+          "oklch(15% 0.007 54)",
+          "oklch(26% 0.012 54)",
+          "oklch(38% 0.016 54)",
+          "oklch(49% 0.018 54)",
+          "oklch(61% 0.018 54)",
+          "oklch(72% 0.016 54)",
+          "oklch(84% 0.012 54)",
+          "oklch(95% 0.007 54)"
+        ]
+      },
+      "recipe-green": {
+        "role": "secondary",
+        "displayName": "Recipe Green",
+        "canonical": "#3d6b45",
+        "tonalRamp": [
+          "oklch(15% 0.032 148)",
+          "oklch(26% 0.055 148)",
+          "oklch(38% 0.070 148)",
+          "oklch(49% 0.078 148)",
+          "oklch(61% 0.078 148)",
+          "oklch(72% 0.070 148)",
+          "oklch(84% 0.055 148)",
+          "oklch(95% 0.032 148)"
+        ]
+      },
+      "recipe-green-tint": {
+        "role": "secondary",
+        "displayName": "Recipe Green tint",
+        "canonical": "#e2e6dc",
+        "tonalRamp": [
+          "oklch(15% 0.006 125)",
+          "oklch(26% 0.010 125)",
+          "oklch(38% 0.012 125)",
+          "oklch(49% 0.014 125)",
+          "oklch(61% 0.014 125)",
+          "oklch(72% 0.012 125)",
+          "oklch(84% 0.010 125)",
+          "oklch(95% 0.006 125)"
+        ]
+      },
+      "away-amber": {
+        "role": "tertiary",
+        "displayName": "Away Amber",
+        "canonical": "#865a0e",
+        "tonalRamp": [
+          "oklch(15% 0.041 74)",
+          "oklch(26% 0.070 74)",
+          "oklch(38% 0.090 74)",
+          "oklch(49% 0.100 74)",
+          "oklch(61% 0.100 74)",
+          "oklch(72% 0.090 74)",
+          "oklch(84% 0.070 74)",
+          "oklch(95% 0.041 74)"
+        ]
+      },
+      "away-amber-tint": {
+        "role": "tertiary",
+        "displayName": "Away Amber tint",
+        "canonical": "#ece3d4",
+        "tonalRamp": [
+          "oklch(15% 0.009 81)",
+          "oklch(26% 0.015 81)",
+          "oklch(38% 0.020 81)",
+          "oklch(49% 0.022 81)",
+          "oklch(61% 0.022 81)",
+          "oklch(72% 0.020 81)",
+          "oklch(84% 0.015 81)",
+          "oklch(95% 0.009 81)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "#11100e",
+        "tonalRamp": [
+          "oklch(15% 0.002 85)",
+          "oklch(26% 0.003 85)",
+          "oklch(38% 0.004 85)",
+          "oklch(49% 0.004 85)",
+          "oklch(61% 0.004 85)",
+          "oklch(72% 0.004 85)",
+          "oklch(84% 0.003 85)",
+          "oklch(95% 0.002 85)"
+        ]
+      },
+      "paper-dark": {
+        "role": "neutral",
+        "displayName": "Shelf Paper (dark)",
+        "canonical": "#1c1a17",
+        "tonalRamp": [
+          "oklch(15% 0.003 78)",
+          "oklch(26% 0.005 78)",
+          "oklch(38% 0.006 78)",
+          "oklch(49% 0.006 78)",
+          "oklch(61% 0.006 78)",
+          "oklch(72% 0.006 78)",
+          "oklch(84% 0.005 78)",
+          "oklch(95% 0.003 78)"
+        ]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Page Card (dark)",
+        "canonical": "#26231f",
+        "tonalRamp": [
+          "oklch(15% 0.003 75)",
+          "oklch(26% 0.006 75)",
+          "oklch(38% 0.008 75)",
+          "oklch(49% 0.008 75)",
+          "oklch(61% 0.008 75)",
+          "oklch(72% 0.008 75)",
+          "oklch(84% 0.006 75)",
+          "oklch(95% 0.003 75)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#ece6dc",
+        "tonalRamp": [
+          "oklch(15% 0.006 81)",
+          "oklch(26% 0.010 81)",
+          "oklch(38% 0.013 81)",
+          "oklch(49% 0.015 81)",
+          "oklch(61% 0.015 81)",
+          "oklch(72% 0.013 81)",
+          "oklch(84% 0.010 81)",
+          "oklch(95% 0.006 81)"
+        ]
+      },
+      "ink-soft-dark": {
+        "role": "neutral",
+        "displayName": "Soft Ink (dark)",
+        "canonical": "#c3baae",
+        "tonalRamp": [
+          "oklch(15% 0.008 75)",
+          "oklch(26% 0.014 75)",
+          "oklch(38% 0.017 75)",
+          "oklch(49% 0.019 75)",
+          "oklch(61% 0.019 75)",
+          "oklch(72% 0.017 75)",
+          "oklch(84% 0.014 75)",
+          "oklch(95% 0.008 75)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Ink (dark)",
+        "canonical": "#a79d90",
+        "tonalRamp": [
+          "oklch(15% 0.009 75)",
+          "oklch(26% 0.015 75)",
+          "oklch(38% 0.020 75)",
+          "oklch(49% 0.022 75)",
+          "oklch(61% 0.022 75)",
+          "oklch(72% 0.020 75)",
+          "oklch(84% 0.015 75)",
+          "oklch(95% 0.009 75)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Ruled Line (dark)",
+        "canonical": "#3a352f",
+        "tonalRamp": [
+          "oklch(15% 0.005 72)",
+          "oklch(26% 0.009 72)",
+          "oklch(38% 0.011 72)",
+          "oklch(49% 0.012 72)",
+          "oklch(61% 0.012 72)",
+          "oklch(72% 0.011 72)",
+          "oklch(84% 0.009 72)",
+          "oklch(95% 0.005 72)"
+        ]
+      },
+      "chip-dark": {
+        "role": "neutral",
+        "displayName": "Chip Linen (dark)",
+        "canonical": "#332f29",
+        "tonalRamp": [
+          "oklch(15% 0.005 78)",
+          "oklch(26% 0.008 78)",
+          "oklch(38% 0.011 78)",
+          "oklch(49% 0.012 78)",
+          "oklch(61% 0.012 78)",
+          "oklch(72% 0.011 78)",
+          "oklch(84% 0.008 78)",
+          "oklch(95% 0.005 78)"
+        ]
+      },
+      "well-dark": {
+        "role": "neutral",
+        "displayName": "Well (dark)",
+        "canonical": "#2d2924",
+        "tonalRamp": [
+          "oklch(15% 0.004 73)",
+          "oklch(26% 0.007 73)",
+          "oklch(38% 0.010 73)",
+          "oklch(49% 0.011 73)",
+          "oklch(61% 0.011 73)",
+          "oklch(72% 0.010 73)",
+          "oklch(84% 0.007 73)",
+          "oklch(95% 0.004 73)"
+        ]
+      },
+      "page-rust-dark": {
+        "role": "primary",
+        "displayName": "Page Rust (dark)",
+        "canonical": "#e0805f",
+        "tonalRamp": [
+          "oklch(15% 0.051 40)",
+          "oklch(26% 0.089 40)",
+          "oklch(38% 0.114 40)",
+          "oklch(49% 0.126 40)",
+          "oklch(61% 0.126 40)",
+          "oklch(72% 0.114 40)",
+          "oklch(84% 0.089 40)",
+          "oklch(95% 0.051 40)"
+        ]
+      },
+      "recipe-green-dark": {
+        "role": "secondary",
+        "displayName": "Recipe Green (dark)",
+        "canonical": "#8fc79a",
+        "tonalRamp": [
+          "oklch(15% 0.035 150)",
+          "oklch(26% 0.060 150)",
+          "oklch(38% 0.077 150)",
+          "oklch(49% 0.085 150)",
+          "oklch(61% 0.085 150)",
+          "oklch(72% 0.077 150)",
+          "oklch(84% 0.060 150)",
+          "oklch(95% 0.035 150)"
+        ]
+      },
+      "away-amber-dark": {
+        "role": "tertiary",
+        "displayName": "Away Amber (dark)",
+        "canonical": "#e2b55a",
+        "tonalRamp": [
+          "oklch(15% 0.048 83)",
+          "oklch(26% 0.084 83)",
+          "oklch(38% 0.107 83)",
+          "oklch(49% 0.119 83)",
+          "oklch(61% 0.119 83)",
+          "oklch(72% 0.107 83)",
+          "oklch(84% 0.084 83)",
+          "oklch(95% 0.048 83)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "recipe-title": {
+        "displayName": "Recipe title",
+        "purpose": "The name at the top of a recipe page."
+      },
+      "book-title": {
+        "displayName": "Book title",
+        "purpose": "The name at the top of a book page."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page headings."
+      },
+      "idea-title": {
+        "displayName": "Idea title",
+        "purpose": "A suggested dish on the Cook page, read from across the kitchen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings."
+      },
+      "card-title": {
+        "displayName": "Card title",
+        "purpose": "A book in the catalog grid."
+      },
+      "step": {
+        "displayName": "Step",
+        "purpose": "A recipe step, read from the stove."
+      },
+      "ingredient": {
+        "displayName": "Ingredient",
+        "purpose": "An ingredient line on the recipe page."
+      },
+      "recipe-row": {
+        "displayName": "Recipe row",
+        "purpose": "A recipe name in an index."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls and text on desktop."
+      },
+      "body-touch": {
+        "displayName": "Body touch",
+        "purpose": "Controls and text on touch screens and below 1200px."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Counts, bylines, and captions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sh-btn",
+        "value": "0 1px 2px 0 var(--drop), 0 0 0 1px var(--edge)",
+        "purpose": "Buttons, chips, filters, and the selected segment."
+      },
+      {
+        "name": "sh-card",
+        "value": "0 0 0 1px var(--edge), 0 1px 2px 0 var(--drop), 0 3px 4px -2px var(--drop2)",
+        "purpose": "The index, idea cards, notes, and panels."
+      },
+      {
+        "name": "sh-badge",
+        "value": "0 1px 2px 0 color-mix(in srgb, currentColor 18%, transparent), 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent)",
+        "purpose": "Badges, mixed from their own text color."
+      },
+      {
+        "name": "sh-panel",
+        "value": "0 0 0 .5px var(--hair), 0 1px 2px 0 var(--drop2)",
+        "purpose": "The page and the steps column."
+      },
+      {
+        "name": "sh-over",
+        "value": "0 0 0 1px var(--edge), 0 1px 2px 0 var(--drop), 0 6px 8px -4px var(--drop)",
+        "purpose": "Menus, dialogs, Ask, and docked timers."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.23, 1, .32, 1)",
+        "purpose": "The one curve: fast start, no overshoot."
+      },
+      {
+        "name": "press",
+        "value": "150ms",
+        "purpose": "Press, tone changes, and menus."
+      },
+      {
+        "name": "overlay",
+        "value": "240ms",
+        "purpose": "Dialogs and the Ask panel."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "768px"
+      },
+      {
+        "name": "desktop",
+        "value": "1200px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The default control: a thin raised plane.",
+      "html": "<button class=\"ds-btn\">Add recipe</button>",
+      "css": ".ds-btn{font-family:var(--sans);font-weight:500;font-size:14px;line-height:1.45;letter-spacing:-.01em;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:6px;cursor:pointer;background:var(--ctl);color:var(--ink);box-shadow:var(--sh-btn);transition:transform 150ms var(--ease),background-color 150ms var(--ease);}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid var(--muted);outline-offset:2px}.ds-btn:disabled{opacity:.55;cursor:default;transform:none}.ds-btn:hover{background:var(--ctl-h)}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a surface.",
+      "html": "<button class=\"ds-btn-primary\">Shuffle</button>",
+      "css": ".ds-btn-primary{font-family:var(--sans);font-weight:500;font-size:14px;line-height:1.45;letter-spacing:-.01em;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:6px;cursor:pointer;background:var(--ctl);color:var(--ink);box-shadow:var(--sh-btn);transition:transform 150ms var(--ease),background-color 150ms var(--ease);background:var(--ink);color:var(--on);box-shadow:none;}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:focus-visible{outline:2px solid var(--muted);outline-offset:2px}.ds-btn-primary:disabled{opacity:.55;cursor:default;transform:none}.ds-btn-primary:hover{background:color-mix(in srgb,var(--ink) 92%,var(--card))}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A tag or cuisine that opens the catalog filtered to it.",
+      "html": "<a class=\"ds-chip\" href=\"#\">Italian</a>",
+      "css": ".ds-chip{font-family:var(--sans);font-weight:500;font-size:13px;display:inline-flex;align-items:center;min-height:28px;padding:0 11px;border-radius:99px;text-decoration:none;background:var(--ctl);color:var(--ink);box-shadow:var(--sh-btn)}.ds-chip:hover{background:var(--ctl-h)}.ds-chip:active{background:var(--well)}.ds-chip:focus-visible{outline:2px solid var(--muted);outline-offset:2px}"
+    },
+    {
+      "name": "Location Badges",
+      "kind": "custom",
+      "refersTo": "page-badge",
+      "description": "Where a dish is: a page, a recipe of ours, or a book off its shelf.",
+      "html": "<span class=\"ds-badges\"><span class=\"ds-page\">p. 206</span><span class=\"ds-recipe\">Recipe</span><span class=\"ds-away\">Pulled out</span></span>",
+      "css": ".ds-badges{display:inline-flex;align-items:center;gap:8px}.ds-page{font-family:var(--sans);font-weight:500;font-size:16px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;min-height:28px;padding:0 11px;border-radius:99px;white-space:nowrap;text-decoration:none;background:var(--page-bg);color:var(--accent);box-shadow:var(--sh-badge)}.ds-recipe{font-family:var(--sans);font-weight:500;font-size:14px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;min-height:28px;padding:0 11px;border-radius:99px;white-space:nowrap;text-decoration:none;background:var(--house-bg);color:var(--ok);box-shadow:var(--sh-badge)}.ds-away{font-family:var(--sans);font-weight:500;font-size:13px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:99px;white-space:nowrap;text-decoration:none;background:var(--away-bg);color:var(--warn);box-shadow:var(--sh-badge)}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "The catalog search: a recess with an icon.",
+      "html": "<label class=\"ds-search\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"6\"/><path d=\"m16 16 4 4\"/></svg><input type=\"search\" placeholder=\"Search books, authors, recipes…\" aria-label=\"Search\"></label>",
+      "css": ".ds-search{position:relative;display:block;color:var(--muted)}.ds-search svg{position:absolute;left:14px;top:50%;translate:0 -50%;pointer-events:none}.ds-search input{font-family:var(--sans);font-weight:500;box-sizing:border-box;width:100%;min-height:48px;padding:7px 12px 7px 42px;font-size:17px;border:0;border-radius:6px;background:var(--well);color:var(--ink)}.ds-search input::placeholder{color:var(--muted);opacity:1}.ds-search input:focus{background:var(--well-f)}.ds-search input:focus-visible{outline:2px solid var(--muted);outline-offset:2px}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Places in the rail. The current one is ink on a recessed plane.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Example\"><a class=\"ds-on\" href=\"#\" aria-current=\"page\">Catalog</a><a href=\"#\">Cook</a><a href=\"#\">Stats</a></nav>",
+      "css": ".ds-nav{display:grid;gap:2px;width:132px}.ds-nav a{font-family:var(--sans);font-weight:500;font-size:14px;display:flex;align-items:center;min-height:36px;padding:0 9px;border-radius:6px;color:var(--soft);text-decoration:none}.ds-nav a:hover{background:var(--hov);color:var(--ink)}.ds-nav a:active,.ds-nav .ds-on{background:var(--chip);color:var(--ink)}.ds-nav a:focus-visible{outline:2px solid var(--muted);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "button",
+      "description": "One choice of a few: a raised pill in a recessed track.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Example\"><button class=\"ds-on\" aria-pressed=\"true\">All 23</button><button aria-pressed=\"false\">Made 0</button><button aria-pressed=\"false\">Not yet made 23</button></div>",
+      "css": ".ds-seg{display:inline-flex;gap:4px;padding:4px;border-radius:99px;background:var(--well)}.ds-seg button{font-family:var(--sans);font-weight:500;font-size:14px;min-height:32px;padding:0 13px;border:0;border-radius:99px;background:none;color:var(--soft);white-space:nowrap;cursor:pointer}.ds-seg button:hover{background:var(--ctl-h)}.ds-seg button:active{transform:scale(.97)}.ds-seg .ds-on{background:var(--ctl);color:var(--ink);box-shadow:var(--sh-btn)}.ds-seg button:focus-visible{outline:2px solid var(--muted);outline-offset:2px}"
+    },
+    {
+      "name": "Idea Card",
+      "kind": "card",
+      "refersTo": "idea-card",
+      "description": "A suggested dish: name, then where it is, then why.",
+      "html": "<a class=\"ds-idea\" href=\"#\"><span class=\"ds-name\">Skillet Chicken with Crushed Olives</span><span class=\"ds-where\"><span class=\"ds-pg\">p. 206</span>Dining In</span><span class=\"ds-why\">never made</span></a>",
+      "css": ".ds-idea{display:block;max-width:420px;padding:16px;border-radius:8px;background:var(--raised);box-shadow:var(--sh-card);color:var(--ink);text-decoration:none;transition:background-color 150ms var(--ease)}.ds-idea:hover{background:var(--ctl-h)}.ds-idea:active{background:var(--well)}.ds-idea:focus-visible{outline:2px solid var(--muted);outline-offset:2px}.ds-name{display:block;font:500 24px/29px var(--serif)}.ds-where{font-family:var(--sans);font-weight:500;display:flex;align-items:center;gap:10px;margin-top:10px;font-size:18px;line-height:24px}.ds-why{font-family:var(--sans);font-weight:500;display:block;margin-top:8px;font-size:16px;line-height:23px;color:var(--soft)}.ds-pg{font-family:var(--sans);font-weight:500;font-size:20px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;min-height:34px;padding:0 13px;border-radius:99px;white-space:nowrap;text-decoration:none;background:var(--page-bg);color:var(--accent);box-shadow:var(--sh-badge)}"
+    },
+    {
+      "name": "Cover in a Well",
+      "kind": "card",
+      "refersTo": "cover-well",
+      "description": "A catalog book. With no image, the cover is a fixed cloth color.",
+      "html": "<a class=\"ds-book\" href=\"#\"><span class=\"ds-well\"><span class=\"ds-cover\">Dining In</span></span><span class=\"ds-ttl\">Dining In</span><span class=\"ds-by\">Alison Roman</span></a>",
+      "css": ".ds-book{display:block;width:172px;color:var(--ink);text-decoration:none;border-radius:8px}.ds-book:focus-visible{outline:2px solid var(--muted);outline-offset:2px}.ds-well{display:block;padding:18px 22%;margin-bottom:10px;border-radius:8px;background:var(--well);transition:background-color 150ms var(--ease)}.ds-book:hover .ds-well,.ds-book:active .ds-well{background:var(--well-f)}.ds-cover{display:block;box-sizing:border-box;aspect-ratio:2/3;padding:10px 8px 8px 13px;border-radius:3px;background:#3f4e78;color:#fff8ee;font:500 11px/1.18 var(--serif);box-shadow:0 0 0 .5px color-mix(in srgb,var(--ink) 30%,transparent),0 1px 2px 0 var(--drop),0 3px 4px -2px var(--drop)}.ds-ttl{display:block;font:500 17px/21px var(--serif)}.ds-by{font-family:var(--sans);font-weight:500;display:block;margin-top:3px;font-size:13px;line-height:1.35;color:var(--soft)}"
+    },
+    {
+      "name": "Step Timer",
+      "kind": "button",
+      "refersTo": "step-timer",
+      "description": "A timer on a recipe step. It turns to ink while running.",
+      "html": "<button class=\"ds-timer\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"13\" r=\"7\"/><path d=\"M12 9v4M10 3h4\"/></svg>1 h 15 min</button>",
+      "css": ".ds-timer{font-family:var(--sans);font-weight:500;font-size:14px;line-height:1.45;letter-spacing:-.01em;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:6px;cursor:pointer;background:var(--ctl);color:var(--ink);box-shadow:var(--sh-btn);transition:transform 150ms var(--ease),background-color 150ms var(--ease);min-height:56px;min-width:132px;padding:0 20px 0 17px;border-radius:99px;gap:9px;font-size:20px;letter-spacing:0;font-variant-numeric:tabular-nums;}.ds-timer:active{transform:scale(.97)}.ds-timer:focus-visible{outline:2px solid var(--muted);outline-offset:2px}.ds-timer:disabled{opacity:.55;cursor:default;transform:none}.ds-timer:hover{background:var(--ctl-h)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Kitchen Bookshelf",
+    "overview": "On the shelf, the books are the pictures. Their covers stand upright in shallow wells, lit just enough to look like objects, and everything around them is the shelf: warm, plain, and quiet. A rail on the left holds what you have. A raised page on the right holds the answer. The interface has done its work when someone reaches for the book.\n\nThe feel is tactile without imitating anything. Controls are thin raised planes that you press, fields are recesses that you fill, and selected things turn to ink. Depth comes from tone, a hairline edge, and a short shadow. Nothing pretends to be wood, leather, or a turning page.\n\nType grows with distance. A catalog row is read in the hand, a suggestion on the Cook page from across the kitchen, and a recipe step from the stove, so each is larger than the last. Light and dark are the same room at different hours: the planes keep their order and the colors keep their meaning.\n\nOne page is different on purpose. Photos (\"What we've cooked\") is the family's own food, and there the dishes lead. It may look and feel like a food blog.\n\nEverywhere, the design rejects the generic admin dashboard, fake wood and leather, and the glossy app store. Outside Photos, it rejects the food blog too.",
+    "keyCharacteristics": [
+      "Warm paper tones with ink for every selected state and main action.",
+      "Three signal colors, each with one meaning as a badge.",
+      "Serif for names of books and dishes, system sans for everything you operate.",
+      "One text weight, with hierarchy from size, face, and tone.",
+      "Raised controls, recessed fields, hairline dividers, short shadows.",
+      "Covers are the imagery on the shelf, and the family's own food photos lead on the Photos page. There is no stock photography."
+    ],
+    "rules": [
+      {
+        "name": "The Three Badges Rule",
+        "body": "Rust is a page in a printed book, green is a full recipe of ours, amber is a book off its shelf. A tinted pill in one of these colors means exactly that, and no other badge may borrow them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Means On Rule",
+        "body": "Selection and the main action are ink, never a signal color. If a control turns rust, green, or amber when chosen, it is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Measured Pair Rule",
+        "body": "Every text color meets WCAG AA (4.5:1) on every surface it sits on, in both themes. The tightest pair today is amber on its tint at 4.74:1. Measure a new pair before using it.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Weight Rule",
+        "body": "Text is weight 500. Size, face, and tone carry the hierarchy. 600 is only for emphasis inside a sentence (`strong`), and 700 is never used.",
+        "section": "typography"
+      },
+      {
+        "name": "The Names in Serif Rule",
+        "body": "Serif is for headings and the names of books and suggested dishes. Buttons, fields, badges, rows, and steps are sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steady Numbers Rule",
+        "body": "Pages, counts, quantities, and timers use tabular figures, so columns line up and a running timer doesn't shift.",
+        "section": "typography"
+      },
+      {
+        "name": "The Badge Column Rule",
+        "body": "In any list of recipes, where to find it comes first and lines up down the list.",
+        "section": "layout"
+      },
+      {
+        "name": "The Short Shadow Rule",
+        "body": "A shadow reaches no more than 8px of blur, always with an edge. If a surface needs more to stand out, its tone is wrong.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Press Rule",
+        "body": "Buttons go down when pressed (`scale(.97)`, 150ms). They do not lift on hover; hover only changes tone, and only on devices with a fine pointer.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Photos Page Rule",
+        "body": "Food photography may lead on the Photos page and nowhere else. On other pages a dish photo is a small supporting picture beside the recipe or book it belongs to.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do let the covers carry the color on the shelf. Keep everything around them paper, ink, and well.",
+      "Do let the food lead on the Photos page, with large photos and room for captions.",
+      "Do put where to find a dish (page, book, shelf) beside its name wherever a dish appears.",
+      "Do save frequent actions on the tap, in the row, with no dialog.",
+      "Do use ink for the one main action on a surface and for every selected state.",
+      "Do build from the variables in `static/style.css`, and check both themes.",
+      "Do meet WCAG 2.2 AA, and make every control at least 44 by 44px on phones and touch screens.",
+      "Do let long titles and names wrap in full in the catalog.",
+      "Do design for missing data: no page, no photo, no rating, no shelf."
+    ],
+    "donts": [
+      "Don't let the food blog look spread past the Photos page: elsewhere, no large food photography, long introductions, or script fonts competing with the covers.",
+      "Don't make it a generic admin dashboard: no cold greys, no blue accent, and no stat tiles leading a page.",
+      "Don't fake wood, leather, page curls, or stitching. The tactile feel stays in planes, edges, and short shadows.",
+      "Don't go glossy: no decorative gradients, glass blur, glowing shadows, or bouncy motion.",
+      "Don't use rust, green, or amber for decoration, or put anything else in a tinted pill of those colors.",
+      "Don't use weight for hierarchy, or load a web font to get it.",
+      "Don't write a `prefers-color-scheme` rule. `data-theme` on `<html>` is the only switch."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "112811851bee0b094b9c25875d177cbae5a4fded9cabfcaae2a25b0bc4b652a2"
+  }
+}

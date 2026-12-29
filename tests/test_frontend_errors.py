@@ -7,6 +7,7 @@ isn't installed.
 """
 import json
 import os
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -183,3 +184,73 @@ def test_cover_can_be_picked_from_gallery_not_only_camera(browser, server, book)
     pick.set_input_files(files=[{"name": "c.jpg", "mimeType": "image/jpeg", "buffer": b"\xff\xd8\xff\xd9"}])
     assert "Cover updated" in toast_text(page)
     assert uploads == ["POST"]
+
+
+# --- The home page on a phone: the footer must not jump when the books arrive -------------------------------
+
+PHONE = {"width": 390, "height": 844}
+SHIFT_JS = """() => {
+  window.__shift = 0; window.__shiftEntries = 0;
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) { window.__shift += e.value; window.__shiftEntries += 1; }
+  }).observe({ type: "layout-shift", buffered: true });
+}"""
+
+
+def home_page(browser, base, rules, viewport=PHONE):
+    """Open the public home page with the given {url_regex: handler} rules; returns (page, held routes)."""
+    ctx = browser.new_context(viewport=viewport)
+    page = ctx.new_page()
+    page.add_init_script("(" + SHIFT_JS + ")()")
+    held = []
+    for pattern, handler in rules.items():
+        page.route(re.compile(pattern), lambda route, request, h=handler: h(route, held))
+    page.goto(f"{base}/#/")
+    return page, held
+
+
+def hold(route, held):
+    held.append(route)  # answered later, so the loading state stays on screen
+
+
+def fail_books(route, held):
+    route.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "Books exploded"}))
+
+
+def footer_box(page):
+    return page.locator("footer.foot").bounding_box()
+
+
+def test_home_phone_loading_has_no_layout_shift(browser, server, book):
+    page, held = home_page(browser, server, {r".*/api/books\?.*": hold})
+    page.wait_for_timeout(1500)  # the books request is held: the loading state is on screen
+    assert page.locator("footer.foot").is_hidden(), "footer should wait for the books"
+    for route in held:
+        route.continue_()
+    page.wait_for_selector("#grid .card", timeout=10000)
+    page.wait_for_timeout(1000)
+    entries = page.evaluate("() => window.__shiftEntries")
+    total = page.evaluate("() => window.__shift")
+    assert total < 0.1, f"layout shift {total:.3f} over {entries} entries (hadRecentInput included)"
+    assert page.locator("footer.foot").is_visible()
+
+
+def test_home_footer_returns_when_books_fail(browser, server, book):
+    page, held = home_page(browser, server, {r".*/api/books\?.*": fail_books})
+    page.wait_for_timeout(1500)
+    assert page.locator("footer.foot").is_visible()
+
+
+def test_home_empty_search_footer_follows_message(browser, server, book):
+    page, held = home_page(browser, server, {})
+    page.wait_for_selector("#q", timeout=10000)
+    page.wait_for_timeout(500)
+    page.evaluate("() => { window.__shift = 0; }")   # count only what the search itself moves
+    page.fill("#q", "zqxjvwk no such dish")
+    page.wait_for_selector("#grid .empty", timeout=10000)
+    page.wait_for_timeout(500)
+    assert page.locator("footer.foot").is_visible()
+    msg = page.locator("#grid .empty").bounding_box()
+    foot = footer_box(page)
+    gap = foot["y"] - (msg["y"] + msg["height"])
+    assert 0 <= gap <= 60, f"footer is {gap:.0f}px below the empty message"

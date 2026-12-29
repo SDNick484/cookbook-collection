@@ -222,24 +222,29 @@ document.addEventListener("click", (e) => {
 });
 // Every book in the collection by id, for the cover and shelf beside a group of recipes.
 const loadBooks = () => S.books ? Promise.resolve(S.books) : api("books").then((r) => (S.books = new Map(r.books.map((b) => [b.id, b]))), () => new Map());
+// The layout is the class on body, and until there is one style.css keeps the panel unpainted. A first load of a
+// recipe address leaves it off until the recipe is here, since an index-only recipe goes to its book instead.
+let shown = false;
+function show(screen) { shown = true; document.body.className = "s-" + screen; }
 async function route() {
+  const at = location.hash;
   const hash = location.hash.replace(/^#\/?/, "");
   const cut = hash.indexOf("?");   // everything after the first "?", so an unencoded ?return=…?x=1 stays whole
   const path = cut < 0 ? hash : hash.slice(0, cut), qs = cut < 0 ? "" : hash.slice(cut + 1);
   const screen = path === "cook" ? "cook" : /^recipe\/[0-9a-f]{32}$/.test(path) ? "recipe" : "page";
   if (path === "" || path === "cook") S.from = path;   // where a book's back link goes
-  document.body.className = "s-" + screen;
-  closeMenus();
-  if ($("#askp").open && path !== "ask" && phone()) $("#askp").close();
-  renderNav(path); renderRail(screen);
-  if (!S.facets) S.books = null;   // something was saved: fetch the books again too
-  S.refocus = null;
-  if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }   // a recipe page's "keep screen on"
-  const m = path.match(/^book\/(\d+)(?:\/(edit|index))?$/);
-  const u = path.match(/^uid\/([0-9a-f]{32})(?:\/([0-9a-f]{32}))?$/);
-  const rr = path.match(/^recipe\/(new|[0-9a-f]{32})(?:\/(edit))?$/);
-  window.scrollTo(0, 0);
+  if (shown || screen !== "recipe") show(screen);
   try {
+    closeMenus();
+    if ($("#askp").open && path !== "ask" && phone()) $("#askp").close();
+    renderNav(path); renderRail(screen);
+    if (!S.facets) S.books = null;   // something was saved: fetch the books again too
+    S.refocus = null;
+    if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }   // a recipe page's "keep screen on"
+    const m = path.match(/^book\/(\d+)(?:\/(edit|index))?$/);
+    const u = path.match(/^uid\/([0-9a-f]{32})(?:\/([0-9a-f]{32}))?$/);
+    const rr = path.match(/^recipe\/(new|[0-9a-f]{32})(?:\/(edit))?$/);
+    window.scrollTo(0, 0);
     if (u) return await uidView(u[1], u[2]);
     if (rr && !ADMIN && (rr[1] === "new" || rr[2])) return location.replace("/admin" + location.hash);  // editing is signed-in
     if (rr && rr[1] === "new") return await recipeEditView(null, new URLSearchParams(qs));
@@ -271,6 +276,9 @@ async function route() {
     return await homeView();
   } catch (e) {
     view.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  } finally {
+    // Every way out shows the page. Not when the address has changed: another route() is on its way and chooses.
+    if (!shown && location.hash === at) show(screen);
   }
 }
 window.addEventListener("hashchange", (e) => {
@@ -1236,6 +1244,7 @@ async function recipeView(uid) {
   // and an editor stays here, where Edit adds the ingredients and steps.
   const indexOnly = !r.detail && !r.ingredients.length && !r.steps.length && r.book.kind !== "house";
   if (indexOnly && !ADMIN) return location.replace(`#/book/${r.book.id}`);
+  if (!shown) show("recipe");   // staying: what is measured below needs the layout
   const where = r.book.kind === "house" ? "" : [r.heading, r.page && `p. ${r.page}`].filter(Boolean).join(" · ");
   view.innerHTML = `<a class="back" href="#/book/${r.book.id}">${ic("left")}${esc(r.book.title)}</a>
     <article class="recipe">
@@ -3078,7 +3087,7 @@ if (ADMIN) {
       if (!e.offline) {
         const why = e.data && e.data.reason;
         view.innerHTML = `<div class="empty">You're not signed in as an editor.${why ? `<p class="small" style="max-width:560px;margin:12px auto">${esc(why)}</p>` : ""} <a href="/">Back to the catalog</a></div>`;
-        renderNav(""); return;
+        renderNav(""); show("page"); return;
       }
     }
   }

@@ -275,3 +275,113 @@ def test_preview_groups_deduplicates_across_combined_zip_files(c):
     g = out[0]
     assert g["new"] == 1 and g["existing"] == 1 and g["already"] == 2
 
+
+# ------------------------------------------------------------------ search cost: fold() runs once per ingredient name
+# What recipe search returned before the fold() fix, as (recipe id, match) in order, for a visitor and an editor
+# (the catalog has no hidden books, so the two lists are the same). The tags come from `search_tags` below.
+EXPECTED = {
+    ('visitor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [4, "chicken: tag"], [10, "title"], [30, "chicken: tag"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [45, "chicken: matched"]],
+    ('visitor', 'roast chicken'): [[1, "title"], [10, "title"], [53, "title"], [24, "roast: matched, chicken: title"]],
+    ('visitor', 'leeks'): [[4, "title"], [45, "leek: tag"], [41, "leek: tag"], [55, "leek: tag"]],
+    ('visitor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [41, "tomato: tag"], [19, "tomato: tag"]],
+    ('visitor', 'chicken tomato'): [[19, "chicken: title, tomato: tag"], [30, "chicken: tag, tomato: title"], [45, "chicken: matched, tomato: title"]],
+    ('visitor', 'carbonara leek'): [[41, "carbonara: title, leek: tag"]],
+    ('visitor', 'chicken stock'): [[45, "chicken: tag, stock: tag"]],
+    ('visitor', 'fig'): [[37, "title"], [56, "title"]],
+    ('editor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [4, "chicken: tag"], [10, "title"], [30, "chicken: tag"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [45, "chicken: matched"]],
+    ('editor', 'roast chicken'): [[1, "title"], [10, "title"], [53, "title"], [24, "roast: matched, chicken: title"]],
+    ('editor', 'leeks'): [[4, "title"], [45, "leek: tag"], [41, "leek: tag"], [55, "leek: tag"]],
+    ('editor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [41, "tomato: tag"], [19, "tomato: tag"]],
+    ('editor', 'chicken tomato'): [[19, "chicken: title, tomato: tag"], [30, "chicken: tag, tomato: title"], [45, "chicken: matched, tomato: title"]],
+    ('editor', 'carbonara leek'): [[41, "carbonara: title, leek: tag"]],
+    ('editor', 'chicken stock'): [[45, "chicken: tag, stock: tag"]],
+    ('editor', 'fig'): [[37, "title"], [56, "title"]],
+}
+
+
+def search_ranking(q, private):
+    """[(id, match)] in the order recipe search returns them, from the same SQL and ranking as /api/recipes."""
+    import ingredients
+    with A.app.app_context():
+        where, args = A.recipe_filter({"q": q}, private)
+        base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE 1=1" + "".join(" AND " + w for w in where)
+        order = ingredients.ranked(A.db(), base, args, ingredients.search_terms(q, None), by_book=True, private=private)
+        return [(x["id"], x["match"]) for x in order]
+
+
+@pytest.fixture()
+def search_tags(monkeypatch, tmp_path):
+    """A fresh seeded catalog (earlier tests in this file import books into the shared one), with a few tags on seeded
+    recipes: one word from a tag, a plural, two words, and a stock that is only in a tag."""
+    monkeypatch.setattr(A, "DB_PATH", tmp_path / "cookbooks.db")
+    monkeypatch.setattr(A, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(A, "COVER_DIR", tmp_path / "covers")
+    A.init_db()
+    con = A.connect()
+    names = {"Leek": ["Pasta alla Carbonara", "Monkfish Braised with White Beans, Fennel, & Tomato",
+                      "Onion Soup with Tomato & Poached Egg"],
+             "Tomatoes": ["Pasta alla Carbonara", "Roasted Trout with Tomato Orange Barbary salsa",
+                          "Skillet Chicken with Crushed Olives & Sumac"],
+             "Chicken": ["Leeks with Vinagrette, Bacon, & Pine Nuts", "Tomato, Chard, and Spinach with Toasted Almonds",
+                         "Chicken Braised with Figs, Honey, & Vinegar"],
+             "Chicken stock": ["Bread soup", "Onion Soup with Tomato & Poached Egg"]}
+    for ing, recipes in names.items():
+        con.execute("INSERT OR IGNORE INTO ingredients(name) VALUES (?)", (ing,))
+        iid = con.execute("SELECT id FROM ingredients WHERE name=?", (ing,)).fetchone()[0]
+        for rname in recipes:
+            for (rid,) in con.execute("SELECT id FROM recipes WHERE name=?", (rname,)).fetchall():
+                con.execute("INSERT OR IGNORE INTO recipe_ingredients VALUES (?,?)", (rid, iid))
+    con.commit()
+    con.close()
+    yield
+
+
+def test_search_results_unchanged(search_tags):
+    """One word, two words, a plural, a word only in a tag, and a stock only in a tag: the same ids, order and match
+    text as before, for a visitor and an editor."""
+    for (who, q), want in EXPECTED.items():
+        assert search_ranking(q, who == "editor") == [tuple(x) for x in want], (who, q)
+
+
+def count_fold_calls(monkeypatch, client, url, query):
+    """Calls to the SQL function `fold` that one request runs. connect() registers A.fold when a connection opens, so
+    a wrapper put in its place counts every call the SQL makes, including those inside subqueries."""
+    calls = [0]
+    real = A.fold
+
+    def counting(s):
+        calls[0] += 1
+        return real(s)
+
+    monkeypatch.setattr(A, "fold", counting)
+    try:
+        body = client.get(url, query_string=query).json
+    finally:
+        monkeypatch.setattr(A, "fold", real)
+    return calls[0], body["count"]
+
+
+def test_fold_calls_do_not_grow_with_tag_rows(monkeypatch, c, search_tags):
+    """Tag rows on recipes the search does not match cost nothing: the same search runs fold() the same number of
+    times, however many tag rows there are."""
+    before, count = count_fold_calls(monkeypatch, c, "/api/recipes", {"q": "chicken", "limit": 500})
+    con = A.connect()
+    ingredient_ids = [con.execute("SELECT id FROM ingredients WHERE name=?", (n,)).fetchone()[0]
+                      for n in ("Leek", "Tomatoes")]
+    chicken = {r[0] for r in con.execute("SELECT recipe_id FROM recipe_ingredients ri JOIN ingredients i "
+                                         "ON i.id=ri.ingredient_id WHERE i.name='Chicken'")}
+    others = [r[0] for r in con.execute("SELECT id FROM recipes") if r[0] not in chicken]
+    rows_before = con.execute("SELECT count(*) FROM recipe_ingredients").fetchone()[0]
+    for rid in others:  # any recipe whose name or heading has "chicken" would join the results: skip those
+        name = con.execute("SELECT name || ' ' || coalesce(heading,'') FROM recipes WHERE id=?", (rid,)).fetchone()[0]
+        if "chicken" in A.fold(name):
+            continue
+        for iid in ingredient_ids:
+            con.execute("INSERT OR IGNORE INTO recipe_ingredients VALUES (?,?)", (rid, iid))
+    rows_after = con.execute("SELECT count(*) FROM recipe_ingredients").fetchone()[0]
+    con.commit()
+    con.close()
+    assert rows_after - rows_before >= 50  # many tag rows added, none of them on a matching recipe
+    after, count_after = count_fold_calls(monkeypatch, c, "/api/recipes", {"q": "chicken", "limit": 500})
+    assert count_after == count
+    assert after == before

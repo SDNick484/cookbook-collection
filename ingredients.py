@@ -97,8 +97,11 @@ def token_condition(token, *, private):
     ingredient containing a word starting with it, or has an ingredient line (that the caller may read) with such a word.
     Plural words match by their singular stem, so "leeks" also finds "Leek and potato soup"."""
     t = stem(fold(token))
-    ing = ("(r.id IN (SELECT ri.recipe_id FROM recipe_ingredients ri JOIN ingredients i ON i.id=ri.ingredient_id "
-           "WHERE fold(i.name) LIKE ? OR fold(i.name) LIKE ?) OR r.id IN (SELECT l.recipe_id FROM "
+    # The ingredient names are folded once each (in the inner subquery), not once per tag row: the index on
+    # ingredient_id then finds the tag rows for the matching ids.
+    ing = ("(r.id IN (SELECT ri.recipe_id FROM recipe_ingredients ri WHERE ri.ingredient_id IN ("
+           "SELECT i.id FROM ingredients i WHERE fold(i.name) LIKE ? OR fold(i.name) LIKE ?)) "
+           "OR r.id IN (SELECT l.recipe_id FROM "
            f"{lines_from(private)} WHERE {LINE_TEXT} LIKE ?))")
     ing_args = [f"{t}%", f"% {t}%", f"% {t}%"]
     if core.UNSPACED.search(t):  # Chinese/Japanese/Korean/Thai: find it anywhere in the name, not just word starts

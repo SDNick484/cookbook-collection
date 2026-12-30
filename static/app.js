@@ -10,6 +10,7 @@ const S = { facets: null, q: "", cuisine: "", tag: "", author: "", publisher: ""
 async function api(path, opts = {}) {
   const o = { headers: {}, ...opts };
   if (o.body && !(o.body instanceof FormData)) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.body); }
+  if (o.method && o.method !== "GET") S.cook.stale = true;   // a save can change what Cook suggests, or what a card says
   let r;
   try { r = await fetch((path.startsWith("/") ? "" : API + "/") + path, o); }
   catch {   // no answer at all: offline, a dropped connection, or (online) an expired sign-in's redirect being refused
@@ -233,6 +234,7 @@ async function route() {
   const path = cut < 0 ? hash : hash.slice(0, cut), qs = cut < 0 ? "" : hash.slice(cut + 1);
   const screen = path === "cook" ? "cook" : /^recipe\/[0-9a-f]{32}$/.test(path) ? "recipe" : "page";
   if (path === "" || path === "cook") S.from = path;   // where a book's back link goes
+  if (path !== "cook" && !/^(book|recipe)\//.test(path)) S.cook.at = null;   // Cook keeps your place only while you look at a dish
   if (shown || screen !== "recipe") show(screen);
   try {
     closeMenus();
@@ -2903,7 +2905,9 @@ const COOK_EMPTY = {
   neglected: "No cookbook is overdue: every one with an index has been cooked from in the past year.",
 };
 const newSeed = () => Math.random().toString(36).slice(2, 10);
-S.cook = { mode: "any", cuisine: "", ing: ["", ""], seed: newSeed() };
+// rows, sum and next are the suggestions as last loaded (stale: they no longer match the filters, or something was saved);
+// at is the one that was opened and where it sat on the screen.
+S.cook = { mode: "any", cuisine: "", ing: ["", ""], seed: newSeed(), rows: [], sum: null, next: null, at: null, stale: false };
 async function cookView() {
   const [f] = await Promise.all([loadFacets(), loadIngredients()]);
   if (!document.body.classList.contains("s-cook")) return;   // left before it loaded
@@ -2921,13 +2925,13 @@ async function cookView() {
       </div>
     </form>`;
   view.innerHTML = `<h1>What should we cook?</h1>
-    <p class="muted" id="cook-note" role="status"></p>
+    <p class="muted" id="cook-note" role="status">Loading…</p>
     <ul class="cooklist" id="cook-list"></ul>
     <div class="actions hidden" id="cook-more"><button type="button" id="cook-more-btn">Show more</button></div>`;
-  const card = (x) => `<li><a class="idea cook" href="${x.house ? `#/recipe/${esc(x.uid)}` : `#/book/${x.book_id}?recipe=${x.id}`}">
+  const card = (x) => `<li><a class="idea cook" data-id="${x.id}" href="${x.house ? `#/recipe/${esc(x.uid)}` : `#/book/${x.book_id}?recipe=${x.id}`}">
       <div class="cbody">
         <div class="in">${esc(x.name)}</div>
-        <div class="ib">${x.house ? `<span class="pg house">Recipe</span>` : x.page ? `<span class="pg">p. ${esc(x.page)}</span>` : x.url ? `<span class="pg web">Website</span>` : ""}<span>${esc(x.book_title)}</span>${awayHTML({ status: x.book_status })}</div>
+        <div class="ib">${x.house ? `<span class="pg house">Recipe</span>` : x.page ? `<span class="pg">p. ${esc(x.page)}</span>` : x.url ? `<span class="pg web">Website</span>` : ""}<span class="bk">${esc(x.book_title)} ${awayHTML({ status: x.book_status })}</span></div>
         ${x.heading ? `<div class="rh">${esc(x.heading)}</div>` : ""}
         <div class="extra">${[x.starred ? `<span class="star">want to try</span>` : "",
           x.times_made ? `made ${x.times_made}×${x.last_made || x.last_made_label ? `, last ${lastText(x.last_made, x.last_made_label)}` : ""}`
@@ -2935,35 +2939,76 @@ async function cookView() {
           x.best_rating != null ? `<span class="rating">${num(x.best_rating)}/10</span>` : "",
           x.in_season && x.in_season.length ? `<span class="season">in season: ${x.in_season.map(esc).join(", ")}</span>` : ""].filter(Boolean).join(" · ")}</div>
       </div>${x.photo ? `<img class="cthumb" loading="lazy" src="${esc(x.photo)}" alt="">` : ""}</a></li>`;
-  let seq = 0, next = null;
-  const load = async (more = false) => {
+  const list = $("#cook-list"), note = $("#cook-note"), moreBox = $("#cook-more"), seg = $("#cook-form .seg");
+  const cardOf = (id) => $(`a[data-id="${id}"]`, list);
+  const filtered = () => c.ing.some((x) => x.trim()) || c.cuisine;
+  const say = () => {
+    const { pool, title_only: bare } = c.sum;
+    note.textContent = (pool ? `${pool.toLocaleString()} recipe${pool === 1 ? "" : "s"} fit` : "")
+      + (bare.length ? `${pool ? ". " : ""}No ingredient tag for ${bare.join(", ")}: matched on recipe titles only.` : "");
+    moreBox.classList.toggle("hidden", c.next == null);
+  };
+  let seq = 0;
+  const load = async (more = false, want = 20) => {
     const mine = ++seq;
-    const p = new URLSearchParams({ mode: c.mode, limit: 20, offset: more ? next : 0, seed: c.seed });
+    const p = new URLSearchParams({ mode: c.mode, limit: Math.min(want, 50), offset: more ? c.next : 0, seed: c.seed });
     for (const x of c.ing) if (x.trim()) p.append("with", x.trim());
     if (c.cuisine) p.set("cuisine", c.cuisine);
+    if (!more) { c.stale = true; list.setAttribute("aria-busy", "true"); }
     let r;
-    try { r = await api("cook?" + p); } catch (e) { if (mine === seq && $("#cook-note")) $("#cook-note").textContent = e.message; return; }
-    if (mine !== seq || !$("#cook-list")) return;  // a newer request, or the page changed
-    next = r.next_offset;
-    const list = $("#cook-list");
-    if (!more) list.innerHTML = "";
-    list.insertAdjacentHTML("beforeend", r.recipes.map(card).join(""));
-    if (!more && !r.recipes.length) list.innerHTML = `<li class="empty">${COOK_EMPTY[c.mode]}${c.ing.some((x) => x.trim()) || c.cuisine ? " Try fewer ingredients or another cuisine." : ""}</li>`;
-    $("#cook-more").classList.toggle("hidden", next == null);
-    $("#cook-note").textContent = (r.pool ? `${r.pool.toLocaleString()} recipe${r.pool === 1 ? "" : "s"} fit` : "")
-      + (r.title_only.length ? `${r.pool ? ". " : ""}No ingredient tag for ${r.title_only.join(", ")}: matched on recipe titles only.` : "");
+    try { r = await api("cook?" + p); }
+    catch (e) {
+      if (mine !== seq || !list.isConnected) return;
+      if (more) throw e;   // the list stays, and the button's busy() says what went wrong
+      c.rows = [];
+      list.removeAttribute("aria-busy"); note.textContent = ""; moreBox.classList.add("hidden");
+      list.innerHTML = `<li class="empty">${esc(e.message)}<div><button type="button" class="btn">Try again</button></div></li>`;
+      $("button", list).onclick = () => load();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (mine !== seq || !list.isConnected) return;  // a newer request, or the page changed
+    c.rows = more ? c.rows.concat(r.recipes) : r.recipes; c.sum = { pool: r.pool, title_only: r.title_only }; c.next = r.next_offset;
+    if (more) {
+      list.insertAdjacentHTML("beforeend", r.recipes.map(card).join(""));
+      if (r.recipes.length) cardOf(r.recipes[0].id).focus({ preventScroll: true });   // the button moved below the new ones
+    } else {
+      c.stale = false; list.removeAttribute("aria-busy");
+      list.innerHTML = r.recipes.map(card).join("") || `<li class="empty">${COOK_EMPTY[c.mode]}${filtered() ? ` Try fewer ingredients or another cuisine.<div><button type="button" class="btn">Clear ingredients and cuisine</button></div>` : ""}</li>`;
+      const clear = $(".empty button", list);
+      if (clear) clear.onclick = () => { c.ing = ["", ""]; c.cuisine = ""; $("#ci0").value = $("#ci1").value = $("#cc").value = ""; load(); };
+      window.scrollTo(0, 0);   // a new list starts at its top, wherever Shuffle was tapped
+    }
+    say();
   };
-  $("#cook-form").onsubmit = (e) => { e.preventDefault(); load(); };
-  $$("#cook-form .seg button").forEach((b) => b.onclick = () => {
+  // The chosen mode can sit past the edge of the phone's line of pills.
+  const showMode = () => { const b = $(".on", seg); seg.scrollLeft = b.offsetLeft - seg.offsetLeft - (seg.clientWidth - b.offsetWidth) / 2; };
+  $("#cook-form").onsubmit = (e) => { e.preventDefault(); if (phone()) document.activeElement.blur(); load(); };   // puts the keyboard away
+  $$("button", seg).forEach((b) => b.onclick = () => {
     c.mode = b.dataset.m;
-    $$("#cook-form .seg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
-    load();
+    $$("button", seg).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    showMode(); load();
   });
   [0, 1].forEach((i) => $("#ci" + i).addEventListener("input", debounce((e) => { c.ing[i] = e.target.value; load(); }, 300)));
   $("#cc").onchange = (e) => { c.cuisine = e.target.value; load(); };
   $("#shuffle").onclick = () => { c.seed = newSeed(); load(); };
-  $("#cook-more-btn").onclick = () => load(true);
-  await load();
+  $("#cook-more-btn").onclick = (e) => busy(e.currentTarget, () => load(true));
+  list.addEventListener("click", (e) => {
+    const a = e.target.closest("a.idea");
+    if (a) c.at = { id: a.dataset.id, top: a.getBoundingClientRect().top, n: c.rows.length };
+  });
+  showMode();
+  // Back from a dish: the same list, at the same place. After a save the list is asked for again, so nothing on it is stale.
+  const at = c.at; c.at = null;
+  if (at && !c.stale && c.rows.length) { list.innerHTML = c.rows.map(card).join(""); say(); }
+  else {
+    await load(false, at ? at.n : 20);
+    while (at && list.isConnected && !c.stale && c.rows.length < at.n && c.next != null) {   // the server sends 50 at most
+      try { await load(true, at.n - c.rows.length); } catch { break; }
+    }
+  }
+  const back = at && list.isConnected && cardOf(at.id);
+  if (back) { window.scrollBy(0, back.getBoundingClientRect().top - at.top); back.focus({ preventScroll: true }); }
 }
 
 /* ---------- stats ---------- */

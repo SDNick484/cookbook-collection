@@ -121,7 +121,7 @@ button:disabled { opacity: .55; cursor: default; transform: none; }
 #nav a.on { background: var(--well); color: var(--ink); }
 #ask-slot { order: 9; } #ask-slot:empty { display: none; }
 #ask-top { background: var(--ctl); box-shadow: var(--sh-btn); color: var(--ink); } #ask-top.on { background: var(--well); box-shadow: none; }
-#rail { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: none; }
+#rail { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; /* room for a focus ring */ }
 .gt { font: 500 var(--text)/20px var(--sans); color: var(--muted); padding: 18px 9px 6px; margin: 0; }
 .inglist { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: 1px 1px 28px; mask: linear-gradient(#000 calc(100% - 28px), transparent); display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; align-content: start; }
 .ing { justify-content: space-between; padding: 0 9px; background: none; box-shadow: none; text-align: left; letter-spacing: 0; }
@@ -265,19 +265,20 @@ details summary { cursor: pointer; } details:not(.grp) > summary { display: flex
 #ask-form { display: flex; gap: 8px; padding: 12px; border-top: .5px solid var(--hair); } #ask-form input { flex: 1; min-height: 44px; font-size: 16px; } #ask-form button { min-height: 44px; }
 
 /* ---------- cook: read from across the kitchen ---------- */
-.cookbar { display: grid; gap: 8px; padding: 14px 2px 20px; } .cookbar :is(input, select) { width: 100%; min-height: 52px; font-size: 17px; }
+.cookbar { display: grid; gap: 8px; padding: 14px 2px 20px; } .cookbar :is(input, select) { width: 100%; min-height: 52px; font-size: 17px; } .cookbar select { padding-right: 20px; border-right: 8px solid transparent; /* moves the arrow in from the edge */ }
 .cookbar .seg { display: grid; gap: 2px; margin: 6px 0; padding: 0; background: none; border-radius: 0; }
-.cookbar .seg button { min-height: 48px; padding: 0 12px; border-radius: var(--r); justify-content: space-between; font-size: 17px; letter-spacing: 0; }
+.cookbar .seg button { min-height: 48px; padding: 0 12px; gap: 8px; border-radius: var(--r); justify-content: space-between; font-size: 17px; line-height: 20px; letter-spacing: 0; text-align: left; white-space: normal; }
 .cookbar .seg button::after { content: ""; width: 20px; height: 20px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px var(--hair2); flex: none; } .cookbar .seg button.on::after { box-shadow: inset 0 0 0 6px var(--ink); }
 .cook-row { display: contents; } #shuffle { min-height: 56px; font-size: 18px; }
 .s-cook #view > h1 { margin: 0; line-height: 40px; } #cook-note { margin: 2px 0 16px; min-height: 24px; font-size: 17px; }
-.cooklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .cooklist .empty { grid-column: 1 / -1; font-size: 20px; line-height: 29px; }
+.cooklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .cooklist .empty { grid-column: 1 / -1; margin: 0; font-size: 20px; line-height: 29px; }
+.cooklist { transition: opacity 150ms var(--ease); } .cooklist[aria-busy] { opacity: .5; transition-delay: 250ms; /* only when the answer is slow */ }
 .idea { display: flex; align-items: flex-start; gap: 14px; height: 100%; padding: 16px; border-radius: var(--r2); background: var(--raised); box-shadow: var(--sh-card); text-decoration: none; transition: background-color 150ms var(--ease); }
 @media (hover: hover) and (pointer: fine) { .idea:hover { background: var(--ctl-h); } }
 .idea .cbody { flex: 1; min-width: 0; overflow-wrap: anywhere; } .idea .in { font: 500 24px/29px var(--serif); }
-.idea .ib { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; font-size: 18px; line-height: 24px; } .idea .pg { min-height: 34px; font-size: 20px; padding: 0 13px; } .idea .away { min-height: 28px; font-size: 16px; padding: 0 11px; }
+.idea .ib { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; font-size: 18px; line-height: 24px; } .idea .pg { flex: none; min-height: 34px; font-size: 20px; padding: 0 13px; } .idea .bk { min-width: 0; padding-top: 5px; } .idea .away { margin: -2px 0 -2px 3px; vertical-align: middle; min-height: 28px; font-size: 16px; padding: 0 11px; }
 .idea :is(.rh, .extra) { margin-top: 8px; font-size: 16px; line-height: 23px; } .idea .extra { color: var(--soft); } .cthumb { width: 92px; height: 92px; object-fit: cover; border-radius: var(--r); flex: none; }
-#cook-more button { min-height: 56px; font-size: 18px; padding: 0 22px; }
+#cook-more button, .cooklist .btn { min-height: 56px; font-size: 18px; padding: 0 22px; }
 
 /* ---------- recipe page: no rail, large type, one step at a time ---------- */
 .s-recipe .shell { display: block; } .s-recipe .rail { display: contents; } .s-recipe #rail { display: none; }
@@ -570,7 +571,7 @@ table.preview .pg { display: table-cell; background: none; box-shadow: none; bor
   .shell { grid-template-columns: 244px minmax(0, 1fr); } .rail { padding: 6px 8px 0; } .inglist { grid-template-columns: 1fr; gap: 1px; } .brand { font-size: 18px; } .top { gap: 2px; } #nav a, #ask-top { padding: 0 7px; gap: 7px; }
   .wrap { padding: 0 20px; } .grp { grid-template-columns: 212px minmax(0, 1fr); } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rlist li { padding-left: 10px; } .rlist li:has(> .pg) { grid-template-columns: 72px minmax(0, 1fr) auto auto; }
-  .cooklist { grid-template-columns: minmax(0, 1fr); } .idea .in { font-size: 26px; line-height: 32px; } .idea .ib { font-size: 20px; } .cthumb { width: 112px; height: 112px; }
+  .cookbar .seg button { padding-right: 8px; } .cooklist { grid-template-columns: minmax(0, 1fr); } .idea .in { font-size: 26px; line-height: 32px; } .idea .ib { font-size: 20px; } .cthumb { width: 112px; height: 112px; }
   .two { grid-template-columns: minmax(0, 1fr); } .two.want .side { order: -1; } .side .photos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .bh { grid-template-columns: 132px minmax(0, 1fr); gap: 0 20px; } .bh h1 { font-size: 30px; line-height: 36px; }
   .rcols { grid-template-columns: 320px minmax(0, 1fr); gap: 16px; } .s-recipe .wrap { padding: 0 16px; } .stepcol { padding: 14px 10px 20px; } .rsteps .b { gap: 12px; padding: 14px 12px; } .timer { margin-left: 64px; } .rhd > .cookctl { max-width: 210px; }
@@ -609,8 +610,8 @@ table.preview .pg { display: table-cell; background: none; box-shadow: none; bor
   .section-h .search { width: 100%; } .mf { display: flex; } .mf button { flex: 1 1 auto; padding: 0 8px; font-size: 14px; }
   .side .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* cook: the fields above the list, cuisine and Shuffle within reach of a thumb */
-  .s-cook #rail { display: block; padding: 0 16px; overflow: visible; } .cookbar { grid-template-columns: 1fr 1fr; padding: 14px 0 12px; } .cookbar :is(input, select) { min-height: 56px; }
-  .cookbar .seg { grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 2px -16px; padding: 3px 16px; max-width: none; } .cookbar .seg button { flex: none; border-radius: 99px; background: var(--ctl); box-shadow: var(--sh-btn); padding: 0 16px; } .cookbar .seg button::after { display: none; } .cookbar .seg button.on { background: var(--ink); color: var(--on); }
+  .s-cook #rail { display: block; margin: 0; padding: 0 16px; overflow: visible; } .cookbar { grid-template-columns: 1fr 1fr; padding: 14px 0 12px; } .cookbar :is(input, select) { min-height: 56px; }
+  .cookbar .seg { grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 2px -16px; padding: 3px 16px; max-width: none; } .cookbar .seg button { flex: none; white-space: nowrap; border-radius: 99px; background: var(--ctl); box-shadow: var(--sh-btn); padding: 0 16px; } .cookbar .seg button::after { display: none; } .cookbar .seg button.on { background: var(--ink); color: var(--on); }
   .cook-row { position: fixed; z-index: 9; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1.2fr; gap: 10px; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background: var(--ground); box-shadow: 0 -.5px 0 var(--hair); }
   .s-cook .page { padding-bottom: 110px; } .idea { padding: 14px; gap: 12px; } .idea .in { font-size: 23px; line-height: 28px; } .idea .ib { font-size: 18px; } .cthumb { width: 84px; height: 84px; }
   /* recipe */

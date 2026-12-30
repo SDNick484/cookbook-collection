@@ -213,7 +213,7 @@ def test_members_only_house_book_is_invisible_to_anonymous_readers(c):
     assert c.get(f"/api/books/{bid}").status_code == 404
     assert c.get(f"/api/books/by-uid/{buid}").status_code == 404
     assert all(b["id"] != bid for b in c.get("/api/books?q=house recipes").json["books"])
-    assert c.get("/api/recipes?q=saffron").json == {"recipes": [], "count": 0}
+    assert c.get("/api/recipes?q=saffron").json == {"recipes": [], "count": 0, "titled": 0}
     assert c.get("/api/recipes?q=secret").json["count"] == 0
     assert c.get(f"/api/recipes?book={bid}").json["count"] == 0
     assert c.get("/api/recipes/books?q=saffron").json["books"] == []

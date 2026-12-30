@@ -278,20 +278,21 @@ def test_preview_groups_deduplicates_across_combined_zip_files(c):
 
 # ------------------------------------------------------------------ search cost: fold() runs once per ingredient name
 # What recipe search returned before the fold() fix, as (recipe id, match) in order, for a visitor and an editor
-# (the catalog has no hidden books, so the two lists are the same). The tags come from `search_tags` below.
+# (the catalog has no hidden books, so the two lists are the same). The tags come from `search_tags` below. Since then
+# only the order has changed: recipes with every word in the title come first ("chicken" is where it shows).
 EXPECTED = {
-    ('visitor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [4, "chicken: tag"], [10, "title"], [30, "chicken: tag"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [45, "chicken: matched"]],
+    ('visitor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [10, "title"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [4, "chicken: tag"], [30, "chicken: tag"], [45, "chicken: matched"]],
     ('visitor', 'roast chicken'): [[1, "title"], [10, "title"], [53, "title"], [24, "roast: matched, chicken: title"]],
     ('visitor', 'leeks'): [[4, "title"], [45, "leek: tag"], [41, "leek: tag"], [55, "leek: tag"]],
-    ('visitor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [41, "tomato: tag"], [19, "tomato: tag"]],
+    ('visitor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [19, "tomato: tag"], [41, "tomato: tag"]],
     ('visitor', 'chicken tomato'): [[19, "chicken: title, tomato: tag"], [30, "chicken: tag, tomato: title"], [45, "chicken: matched, tomato: title"]],
     ('visitor', 'carbonara leek'): [[41, "carbonara: title, leek: tag"]],
     ('visitor', 'chicken stock'): [[45, "chicken: tag, stock: tag"]],
     ('visitor', 'fig'): [[37, "title"], [56, "title"]],
-    ('editor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [4, "chicken: tag"], [10, "title"], [30, "chicken: tag"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [45, "chicken: matched"]],
+    ('editor', 'chicken'): [[19, "title"], [62, "title"], [63, "title"], [1, "title"], [10, "title"], [22, "title"], [23, "title"], [24, "title"], [40, "title"], [53, "title"], [56, "title"], [4, "chicken: tag"], [30, "chicken: tag"], [45, "chicken: matched"]],
     ('editor', 'roast chicken'): [[1, "title"], [10, "title"], [53, "title"], [24, "roast: matched, chicken: title"]],
     ('editor', 'leeks'): [[4, "title"], [45, "leek: tag"], [41, "leek: tag"], [55, "leek: tag"]],
-    ('editor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [41, "tomato: tag"], [19, "tomato: tag"]],
+    ('editor', 'tomatoes'): [[30, "title"], [15, "title"], [45, "title"], [55, "title"], [19, "tomato: tag"], [41, "tomato: tag"]],
     ('editor', 'chicken tomato'): [[19, "chicken: title, tomato: tag"], [30, "chicken: tag, tomato: title"], [45, "chicken: matched, tomato: title"]],
     ('editor', 'carbonara leek'): [[41, "carbonara: title, leek: tag"]],
     ('editor', 'chicken stock'): [[45, "chicken: tag, stock: tag"]],
@@ -341,6 +342,14 @@ def test_search_results_unchanged(search_tags):
     text as before, for a visitor and an editor."""
     for (who, q), want in EXPECTED.items():
         assert search_ranking(q, who == "editor") == [tuple(x) for x in want], (who, q)
+
+
+def test_search_counts_the_recipes_named_for_it(c, search_tags):
+    """`titled` is how many results, from the first, have every word in the title: the page splits its list there."""
+    for q, titled in (("chicken", 11), ("leeks", 1), ("carbonara leek", 0)):
+        got = c.get("/api/recipes", query_string={"q": q}).json
+        assert got["titled"] == titled and got["count"] == len(got["recipes"]) == len(EXPECTED["visitor", q])
+        assert c.get("/api/recipes", query_string={"q": q, "limit": 1}).json["titled"] == titled   # whatever the page size
 
 
 def count_fold_calls(monkeypatch, client, url, query):

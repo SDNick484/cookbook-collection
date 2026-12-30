@@ -249,7 +249,7 @@ Warm, low-chroma paper and ink, with rust, green, and amber kept for meaning. Th
 - **Headline** (500, 32px, 1.25; 26px on phones): page headings such as "What should we cook?"
 - **Idea title** (500, 24px/29px; 26px/32px on the kitchen tablet): a suggested dish on the Cook page.
 - **Title** (500, 22px, 1.25): section headings.
-- **Card title** (500, 17px/21px): a book in the catalog grid. Titles wrap in full and are never cut off.
+- **Card title** (500, 17px/21px; 15px/19px on phones): a book in the catalog grid. Titles wrap in full and are never cut off.
 - **Step** (500, 23px/33px, sans) and **Ingredient** (500, 22px/28px, sans): read from the stove. On phones they are 21px/30px and 20px/27px.
 - **Recipe row** (500, 16px/22px, sans): a recipe name in an index.
 - **Body** (500, 14px, 1.45; 15px on touch screens and below 1200px): controls and text. Descriptions stop at 62 to 66 characters a line.
@@ -270,7 +270,7 @@ There are two main breakpoints, and one DOM serves all of them:
 - **Kitchen tablet** (below 1200px): the rail narrows to 244px and gutters to 20px. Controls grow to 44px, as they do on any touch screen. Cook suggestions become one column with larger titles.
 - **Phone** (below 768px): the rail becomes a 56px sticky top bar, the page goes edge to edge with 16px gutters, menus become bottom sheets, and filters scroll sideways in one line. The Cook page keeps cuisine and Shuffle fixed at the bottom, and the recipe page keeps its Ingredients and Steps switch there, within reach of a thumb.
 
-The catalog grid fills with covers at least 164px wide (24px row gap, 16px column gap), three across on the tablet and two on the phone. Recipe rows are a fixed badge column (78px, 72px on the tablet, 74px on the phone) followed by the name, so page numbers form one straight edge to scan. Search results group rows by book, with the cover and title at left and the matching recipes at right.
+The catalog grid fills with cards at least 164px wide (24px row gap, 16px column gap), four across on the tablet in landscape and three in portrait. On the phone they are at least 100px wide, three across. Every book is on the page: below 1200px a row of letter ranges at the bottom of the screen jumps through a long list. Recipe rows are a fixed badge column (78px, 72px on the tablet, 74px on the phone) followed by the name, so page numbers form one straight edge to scan. Search results group rows by book, with the cover and title at left and the matching recipes at right. Recipes named for the search come first, and the rest follow under "Other matches".
 
 **The Badge Column Rule.** In any list of recipes, where to find it comes first and lines up down the list.
 
@@ -322,7 +322,7 @@ Signature pieces: they say where a dish is.
 - **Away badge:** amber on its tint, 22px high, for a book off its shelf.
 
 ### Cards and surfaces
-- **Catalog card:** a cover standing in a well (18px above and below, 22% at the sides), with title and author on the page below. The well darkens on hover. The card itself has no box.
+- **Catalog card:** a cover standing in a well, whole and in its own shape, with its foot on the same line as its neighbors. Title and author are on the page below. The well darkens on hover. The card itself has no box.
 - **Idea card:** a suggested dish. A raised surface with 16px padding: the name in serif, then badge and book, then why it was suggested.
 - **Index:** one raised surface holding all results, divided by hairlines. Rows are not separate cards.
 - **Cover without an image:** one of ten deep, fixed cloth colors chosen from the title, with a fine spine line and cream type. House recipes are always green (#3d6b45).
@@ -334,7 +334,7 @@ Recessed fields: well color, no border, 6px corners, 15px type. The field deepen
 The rail lists places in two columns with line icons, in soft ink. The current place is ink on a recessed plane, with no colored marker. Below it, ingredients with their recipe counts answer "What do you have?" On phones, navigation opens from the top bar as a bottom sheet with 52px rows.
 
 ### Segmented control
-A recessed pill track with one raised pill inside. On the Cook page the same control becomes a radio list on the rail and a line of pills on the phone, where the chosen pill is ink.
+A recessed pill track with one raised pill inside. Under the catalog on phones and tablets it holds the letter ranges (such as A to B, then C to E), as many as fit at 44px each, and the raised one is where you are. On the Cook page the same control becomes a radio list on the rail and a line of pills on the phone, where the chosen pill is ink.
 
 ### Ten stars
 One slider with ten cells, tapped or dragged, in half steps. Filled stars are ink and empty ones are faint. An average of past cookings is drawn in muted ink, so it never looks like a rating the family set.

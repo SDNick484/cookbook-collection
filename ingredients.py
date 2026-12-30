@@ -644,8 +644,9 @@ def ranked(con, base_sql, args, terms, by_book=False, *, private):
     has it only as a stock or fat of it ("Chicken stock", "Duck-fat potatoes"); ¼ if only Chicken + one of its
     minor forms do. +1 if every term is in the title. So for "chicken leeks": both in the
     title (5), one in the title and one from a tag (3½), both from tags (3), leeks in the title but the chicken
-    maybe only stock (2¼). Ties, and searches without terms, go by book and page. by_book keeps each book's
-    recipes together, books with the best matches first (the website groups results under a heading per book)."""
+    maybe only stock (2¼). Ties, and searches without terms, go by book and page. by_book is the website's order:
+    recipes with every term in the title (match "title") first, then the rest, and in each part a book's recipes stay
+    together, books with the best matches first. So a book with both kinds comes up twice."""
     rows = con.execute("SELECT r.id, r.name, r.heading, r.page_sort, b.id AS book_id, b.title" + base_sql, args).fetchall()
     tags, lines = {}, {}
     if terms and rows:
@@ -702,8 +703,10 @@ def ranked(con, base_sql, args, terms, by_book=False, *, private):
     if by_book:
         best = {}
         for x in out:
-            best[x["_book"]] = max(best.get(x["_book"], 0), x["score"])
-        out.sort(key=lambda x: (-best[x["_book"]], x["_key"][0], x["_book"], -x["score"], x["_key"][1:]))
+            part = x["match"] != "title", x["_book"]
+            best[part] = max(best.get(part, 0), x["score"])
+        out.sort(key=lambda x: (x["match"] != "title", -best[x["match"] != "title", x["_book"]], x["_key"][0], x["_book"],
+                                -x["score"], x["_key"][1:]))
     else:
         out.sort(key=lambda x: (-x["score"], x["_key"]))
     for x in out:

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T23:01:46Z",
+  "generatedAt": "2026-12-30T06:39:07Z",
   "title": "Design System: Cookbook Collection",
   "extensions": {
     "colorMeta": {
@@ -684,6 +684,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "630b6ba808ecc042ab65354957c5a64307e6d491ede878496fc556d80ee21e6f"
+    "digest": "ba31726a608c1a70e39bbd391d72871e75fc1c68f5d33ea31ef092ad981837cd"
   }
 }

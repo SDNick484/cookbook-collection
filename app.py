@@ -1222,7 +1222,7 @@ def search_recipes(private):
     import ingredients
     where, args = recipe_filter(p, private)
     base = " FROM recipes r JOIN books b ON b.id=r.book_id WHERE 1=1" + "".join(" AND " + w for w in where)
-    # best matches first, each book's recipes kept together for the headings on the results page
+    # the ones named for the search first (`titled` says how many), each book's recipes together under its heading
     order = ingredients.ranked(db(), base, args, ingredients.search_terms(p.get("q", ""), p.get("ingredient")),
                                by_book=True, private=private)
     rows = recipes_by_id([x["id"] for x in order[offset:offset + limit]])
@@ -1232,7 +1232,7 @@ def search_recipes(private):
         full = house.detail_ids(db(), [r["id"] for r in rows], private=private)
         for r in out:
             r["has_detail"] = r["id"] in full
-    return jsonify(recipes=out, count=len(order))
+    return jsonify(recipes=out, count=len(order), titled=sum(x["match"] == "title" for x in order))
 
 
 def recipes_by_id(ids):

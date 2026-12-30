@@ -87,11 +87,18 @@ function openModal(d, first) {
 // Placeholder-cover colours: each keeps the cream title and the dimmed author line at 4.5:1 or better (WCAG AA).
 const SPINES = ["#7a3b2e", "#2f5d50", "#3f4e78", "#7a5c22", "#5b3a5e", "#2d5a73", "#6b4a32", "#4a6a3a", "#8b3c4f", "#355c5c"];
 function spine(t) { let h = 0; for (const c of t || "") h = (h * 31 + c.charCodeAt(0)) >>> 0; return SPINES[h % SPINES.length]; }
+// A cover is shown whole: its box takes the picture's own shape (--shape, width / height) once that is known, 2:3 until then.
+const shapes = {};
+document.addEventListener("load", (e) => {
+  const img = e.target, box = img.parentElement;
+  if (img.tagName !== "IMG" || !img.naturalWidth || !box.classList.contains("cover")) return;
+  box.style.setProperty("--shape", shapes[img.src.split("/").pop()] = Math.min(Math.max(img.naturalWidth / img.naturalHeight, .5), 1.4).toFixed(3));
+}, true);
 // `large` where the cover is drawn big (the book page): everywhere else it gets the small copy.
 function coverHTML(b, large) {
   if (b.kind === "house" && !b.cover) return `<div class="cover ph house"><span class="t">${esc(b.title)}</span><span class="a">Our recipes</span></div>`;
   if (b.kind === "online" && !b.cover) return `<div class="cover ph web"><span class="t">${esc(b.title)}</span><span class="a">🌐 ${esc(b.site || "")}</span></div>`;
-  if (b.cover) return `<div class="cover"><img loading="lazy" src="/${large ? "covers" : "covers-small"}/${esc(b.cover)}" alt=""></div>`;
+  if (b.cover) return `<div class="cover"${shapes[b.cover] ? ` style="--shape:${shapes[b.cover]}"` : ""}><img loading="lazy" src="/${large ? "covers" : "covers-small"}/${esc(b.cover)}" alt=""></div>`;
   return `<div class="cover ph" style="background:${spine(b.title)}"><span class="t">${esc(b.title)}</span><span class="a">${esc((b.authors || [])[0] || "")}</span></div>`;
 }
 const byline = (b) => (b.authors || []).join(", ");
@@ -227,6 +234,14 @@ const loadBooks = () => S.books ? Promise.resolve(S.books) : api("books").then((
 // recipe address leaves it off until the recipe is here, since an index-only recipe goes to its book instead.
 let shown = false;
 function show(screen) { shown = true; document.body.className = "s-" + screen; }
+// Scrolls so that `el` is `top` px down the window. Cards off the screen have only an estimated height until they are
+// drawn, so it looks again over the next few frames.
+function putAt(el, top, frames = 5) {
+  if (!el.isConnected) return;
+  const off = el.getBoundingClientRect().top - (typeof top === "function" ? top() : top);
+  if (Math.abs(off) > 1) window.scrollBy(0, off);
+  if (frames > 1) requestAnimationFrame(() => putAt(el, top, frames - 1));
+}
 async function route() {
   const at = location.hash;
   const hash = location.hash.replace(/^#\/?/, "");
@@ -234,7 +249,10 @@ async function route() {
   const path = cut < 0 ? hash : hash.slice(0, cut), qs = cut < 0 ? "" : hash.slice(cut + 1);
   const screen = path === "cook" ? "cook" : /^recipe\/[0-9a-f]{32}$/.test(path) ? "recipe" : "page";
   if (path === "" || path === "cook") S.from = path;   // where a book's back link goes
-  if (path !== "cook" && !/^(book|recipe)\//.test(path)) S.cook.at = null;   // Cook keeps your place only while you look at a dish
+  if (!/^(book|recipe)\//.test(path)) {   // the catalog and Cook keep your place only while you look at a book or a dish
+    if (path !== "cook") S.cook.at = null;
+    if (path) S.homeAt = null;
+  }
   if (shown || screen !== "recipe") show(screen);
   try {
     closeMenus();
@@ -337,6 +355,71 @@ const bookCard = (b) => {
   return `<a class="card" href="#/book/${b.id}"><div class="stage">${coverHTML(b)}${awayHTML(b)}</div>
     <div class="ttl">${esc(b.title)}</div><div class="by">${esc(byline(b))}</div>${locHTML(b)}${line ? `<div class="ed">${line}</div>` : ""}</a>`;
 };
+/* The ranges of letters under a long list of books ("A", "B–C", "D–F"), on a phone or tablet: as many as fit in one row,
+   with about as many books in each. `books` are in the order shown. */
+function lettersOf(books, sort) {
+  let last = "";
+  const runs = [];
+  books.forEach((b, i) => {   // the letter each book is sorted under, as in list_books() in app.py
+    const name = sort === "title" ? b.title.replace(/^(the|a|an)\s+/i, "") : ((b.authors || [])[0] || "").split(/\s+/).pop();
+    const l = (fold(name).match(/^[a-z]/) || [last])[0].toUpperCase();   // no letter (660 Curries, no author): with its neighbours
+    if (!runs.length || (l !== last && last)) runs.push({ from: l, to: l, at: i, n: 0 });
+    const r = runs[runs.length - 1];
+    r.from = r.from || l; r.to = l; r.n++; last = l;
+  });
+  return runs;
+}
+function mergeLetters(runs, most) {
+  const out = runs.map((r) => ({ ...r }));
+  while (out.length > most) {
+    let k = 0;
+    for (let i = 1; i < out.length - 1; i++) if (out[i].n + out[i + 1].n < out[k].n + out[k + 1].n) k = i;
+    out[k].to = out[k + 1].to; out[k].n += out[k + 1].n; out.splice(k + 1, 1);
+  }
+  return out;
+}
+let letters = null;   // the row on the page now: { stop() }
+function drawLetters(nav, books, sort) {
+  if (letters) letters.stop();
+  letters = null;
+  const runs = books.length >= 40 && (sort === "author" || sort === "title") ? lettersOf(books, sort) : [];
+  nav.hidden = runs.length < 3;
+  if (nav.hidden) return;
+  nav.setAttribute("aria-label", sort === "title" ? "Jump to a title" : "Jump to an author");
+  const seg = $(".seg", nav), cards = $$("#grid .card"), line = () => $(".strip").getBoundingClientRect().bottom + 10;
+  let parts = [], held = 0, due = false;
+  const mark = (i) => $$("button", seg).forEach((b, n) => { b.classList.toggle("on", n === i); if (n === i) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+  const look = () => {
+    due = false;
+    if (!nav.isConnected || !parts.length || Date.now() < held) return;
+    const y = line() + 12;
+    let i = parts.length - 1;
+    if (window.innerHeight + window.scrollY < document.documentElement.scrollHeight - 2) while (i > 0 && cards[parts[i].at].getBoundingClientRect().top > y) i--;
+    mark(i);
+  };
+  const fit = () => {
+    if (!nav.isConnected) return;   // the page changed
+    const most = Math.floor((nav.clientWidth - parseFloat(getComputedStyle(nav).paddingLeft) * 2 - 6) / 46);   // 44px each, 2px apart
+    if (most < 3) { parts = []; return; }   // not shown at this size
+    const next = mergeLetters(runs, most);
+    if (next.length === parts.length) return;
+    parts = next;
+    seg.innerHTML = parts.map((r) => `<button type="button" aria-label="${r.from === r.to ? r.from : `${r.from} to ${r.to}`}">${r.from === r.to ? r.from : `${r.from}–${r.to}`}</button>`).join("");
+    look();
+  };
+  seg.onclick = (e) => {
+    const i = $$("button", seg).indexOf(e.target.closest("button"));
+    if (i < 0) return;
+    held = Date.now() + 250; mark(i);
+    if (i) putAt(cards[parts[i].at], line); else window.scrollTo(0, 0);
+    if (!e.detail) cards[parts[i].at].focus({ preventScroll: true });   // from the keyboard, focus goes along
+  };
+  const onScroll = () => { if (!nav.isConnected) letters && letters.stop(); else if (!due) { due = true; requestAnimationFrame(look); } };
+  const size = new ResizeObserver(fit);
+  letters = { stop() { size.disconnect(); window.removeEventListener("scroll", onScroll); } };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  size.observe(nav); fit();
+}
 const SORTS = [["author", "By author"], ["title", "By title"], ["added", "Recently added"]].concat(ADMIN ? [["cooked", "Most cooked"], ["rating", "Top rated"]] : []);
 async function homeView() {
   const [f] = await Promise.all([loadFacets(), loadIngredients()]);
@@ -349,7 +432,7 @@ async function homeView() {
     <div class="pills" id="pills" role="group" aria-label="Filters"></div>
     <p class="summary" id="summary" role="status"></p>
     <div id="recipes"></div>
-    <div class="grid" id="grid"></div>
+    <div class="shelf"><nav class="az" id="az" hidden><div class="seg"></div></nav><div class="grid" id="grid"></div></div>
     <footer class="foot wait">${footText()}${themeHTML()}</footer>`;   // shown once the first answer is drawn: a phone would see it jump up and down
   // The filters: each pill is a real <select> lying over its own label, with an × once it is set.
   const drawPills = () => {
@@ -376,8 +459,8 @@ async function homeView() {
     });
     if (had && $("#" + had)) $("#" + had).focus();
   };
-  let loadSeq = 0;
-  const load = async () => {
+  let loadSeq = 0, shown = "", listed = 0;   // the filters of the list on the page, and how many recipes it has
+  const load = async (at) => {
     const seq = ++loadSeq;
     drawPills();
     $$(".ing").forEach((x) => { const on = x.dataset.ing === S.ingredient; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
@@ -386,7 +469,8 @@ async function homeView() {
     if (ADMIN && S.digital) p.set("digital", S.digital);
     const all = ![...p].length;   // no filter: this answer is the whole collection
     p.set("sort", S.sort);
-    const rp = new URLSearchParams({ limit: 60 });
+    if (at && at.key !== p.toString()) at = null;   // another list than the one you left
+    const rp = new URLSearchParams({ limit: at ? Math.min(Math.max(at.n, 60), 500) : 60 });
     for (const k of ["q", "cuisine", "tag", "publisher", "location_id", "ingredient"]) if (S[k]) rp.set(k, S[k]);
     const wantRecipes = S.q.trim().length >= 2 || S.ingredient;
     // With an ingredient picked, start from the books that have it and how many recipes each; open one to list them.
@@ -401,30 +485,42 @@ async function homeView() {
     if (all) S.books = new Map(bk.books.map((b) => [b.id, b]));
     const total = byBook ? per.count : rc.count;
     const nb = bk.books.length === bk.total ? count(bk.total, "book") : bk.books.length ? `${bk.books.length} of ${count(bk.total, "book")}` : "";
+    shown = p.toString();
     $("#summary").textContent = total ? `${count(total, "recipe")} in ${count(per.books.length, "book")}` : nb || "No matches";
+    // Books named for the search come after its recipes, which can be a long way down.
+    if (total && !byBook && bk.books.length) {
+      $("#summary").insertAdjacentHTML("beforeend", ` · <button type="button" class="link">${count(bk.books.length, "matching book")}</button>`);
+      $("#summary button").onclick = () => { const h = $("#books"); putAt(h, () => $(".strip").getBoundingClientRect().bottom + 14); h.focus({ preventScroll: true }); };
+    }
     const box = $("#recipes");
     if (byBook) {
       const ing = esc(S.ingredient.toLowerCase());
       box.innerHTML = total ? `<h2 class="vh">Recipes using ${ing}</h2>
         <div class="idx bookrecs">${per.books.map((b) => `<details class="grp" data-id="${b.id}"><summary class="bkc">${bookHead(bookOf(b))}<span class="n">${count(b.n, "recipe")}</span>${ic("down", "chev")}</summary></details>`).join("")}</div>`
         : `<div class="empty">${ic("search")}No ${ing} recipes match.</div>`;
-      $$(".bookrecs details").forEach((d, i) => {
-        d.addEventListener("toggle", async () => {
-          if (!d.open || d.dataset.loaded) return;
+      await Promise.all($$(".bookrecs details").map((d, i) => {
+        const fill = async () => {
+          if (d.dataset.loaded) return;
           d.dataset.loaded = "1";
           const q = new URLSearchParams(rp); q.set("book", d.dataset.id); q.set("limit", 500);
           try {
             const { recipes } = await api("recipes?" + q);
             d.insertAdjacentHTML("beforeend", rowsHTML(recipes, resultRow, `<a class="btn open" href="#/book/${d.dataset.id}">Open the book ${ic("right")}</a>`));
           } catch (err) { delete d.dataset.loaded; toast(err.message); }
-        });
-        d.open = !i;
-      });
+        };
+        d.addEventListener("toggle", () => d.open && fill());
+        d.open = at ? at.open.includes(d.dataset.id) : !i;
+        return d.open && fill();
+      }));
+      if (seq !== loadSeq || !box.isConnected) return;
     } else {
       const found = [...rc.recipes];
       const draw = () => {
-        const left = found.length < total;
-        box.innerHTML = `<h2 class="vh">Recipes</h2>${groupsHTML(found, resultRow)}
+        const left = found.length < total, named = rc.titled || 0, rest = found.slice(named);
+        listed = found.length;
+        // The dishes named for the search, then the ones that match some other way (a tag, or only some of the words).
+        box.innerHTML = `<h2 class="vh">Recipes</h2>${named ? groupsHTML(found.slice(0, named), resultRow) : ""}
+          ${named && rest.length ? `<div class="section-h"><h2>Other matches <span class="muted small">${(total - named).toLocaleString()}</span></h2></div>` : ""}${rest.length ? groupsHTML(rest, resultRow) : ""}
           ${left ? `<div class="morebar"><span class="muted" id="rcount">Showing ${found.length.toLocaleString()} of ${total.toLocaleString()}</span><button type="button" id="more">Show more</button></div>` : ""}`;
         if (left) $("#more").onclick = () => busy($("#more"), async () => {
           rp.set("offset", found.length); rp.set("limit", 200);
@@ -435,9 +531,10 @@ async function homeView() {
       };
       if (total) draw(); else box.innerHTML = "";
     }
-    if (total && bk.books.length) box.insertAdjacentHTML("beforeend", `<div class="section-h"><h2>Books <span class="muted small">${bk.books.length}</span></h2></div>`);
+    if (total && bk.books.length) box.insertAdjacentHTML("beforeend", `<div class="section-h"><h2 id="books" tabindex="-1">Books <span class="muted small">${bk.books.length}</span></h2></div>`);
     $("#grid").innerHTML = bk.books.length ? bk.books.map(bookCard).join("")
       : (total || byBook ? "" : `<div class="empty">${ic("search")}Nothing matches.${ADMIN && S.features && S.features.ask && S.q ? ` <a id="ask-instead" class="btn primary" href="#/ask">Ask instead</a>` : ""}</div>`);
+    drawLetters($("#az"), total ? [] : bk.books, S.sort);
     // A keyword search is a new topic: start a fresh thread, unless a question is still being answered.
     if ($("#ask-instead")) $("#ask-instead").onclick = (e) => {
       e.preventDefault();
@@ -446,11 +543,24 @@ async function homeView() {
     };
   };
   S.reload = () => load().catch((e) => toast(e.message));
-  $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; if ($("#pills")) S.reload(); }, 220));
-  try { await load(); }
+  // The search stays in reach down the page, so a new one starts its results at the top.
+  $("#q").addEventListener("input", debounce((e) => { S.q = e.target.value; if ($("#pills")) { window.scrollTo(0, 0); S.reload(); } }, 220));
+  $("#q").onkeydown = (e) => { if (e.key === "Enter" && phone()) e.target.blur(); };   // puts the keyboard away
+  // Back from a book or a dish: the same list, at the same place.
+  $$("#recipes, .shelf").forEach((el) => el.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (a) S.homeAt = { key: shown, href: a.getAttribute("href"), top: a.getBoundingClientRect().top, n: listed, open: $$(".bookrecs details[open]").map((d) => d.dataset.id) };
+  }));
+  const at = S.homeAt; S.homeAt = null;
+  let back = null;
+  try {
+    await load(at);
+    back = at && at.key === shown && $$("#recipes a[href], .shelf a[href]").find((a) => a.getAttribute("href") === at.href);
+    if (back) { putAt(back, at.top); back.focus({ preventScroll: true }); }
+  }
   catch (e) { const sum = view.querySelector("#summary"); if (sum) sum.textContent = e.message; }   // the page stays usable: the search and the footer are still there
   finally { const foot = view.querySelector("footer.foot"); if (foot) foot.classList.remove("wait"); }
-  if (!S.q && !$("#askp").open && !/Mobi|Android/.test(navigator.userAgent)) $("#q").focus();
+  if (!back && !S.q && !$("#askp").open && !/Mobi|Android/.test(navigator.userAgent)) $("#q").focus();
 }
 
 /* ---------- book ---------- */
@@ -3008,7 +3118,7 @@ async function cookView() {
     }
   }
   const back = at && list.isConnected && cardOf(at.id);
-  if (back) { window.scrollBy(0, back.getBoundingClientRect().top - at.top); back.focus({ preventScroll: true }); }
+  if (back) { putAt(back, at.top); back.focus({ preventScroll: true }); }
 }
 
 /* ---------- stats ---------- */

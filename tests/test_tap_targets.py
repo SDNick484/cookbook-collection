@@ -1,4 +1,4 @@
-"""Every visible control on the book page, the house recipe page and the Photos page is at least 44 x 44 CSS px on a phone.
+"""Every visible control on the editor's pages and the public ones is at least 44 x 44 CSS px on a touch screen.
 
 Editors use the app on Android phones; a 26 px row button is a missed tap. This opens the pages at 360 px wide
 (the narrowest common Android width) in Chromium, public and editor views, and fails listing every control that
@@ -33,6 +33,8 @@ UNDERSIZED = """(min) => {
     const r = t.getBoundingClientRect(), cs = getComputedStyle(t);
     if (!r.width || !r.height || cs.visibility === 'hidden' || t.closest('[hidden], .hidden')) continue;
     if (t.closest('dialog:not([open])')) continue;
+    if (el.matches('a') && el.closest('p, dt') && el.closest('p, dt').textContent.trim() !== el.textContent.trim()) continue;   // a link in a sentence
+    if (el.closest('table')) continue;   // the import tables stay dense: a page of an index is a hundred rows
     if (r.width < min || r.height < min) {
       const name = (el.getAttribute('aria-label') || el.textContent || el.value || el.placeholder || '').trim().slice(0, 40);
       out.push(`${Math.round(r.width)}x${Math.round(r.height)} <${el.tagName.toLowerCase()} class="${el.className}"> ${name}`);
@@ -96,8 +98,8 @@ def data():
     return {"book": bid, "recipe": house["uid"]}
 
 
-def undersized(browser, url, ready, tap=None):
-    page = browser.new_page(viewport={"width": 360, "height": 780}, is_mobile=True, has_touch=True)
+def undersized(browser, url, ready, tap=None, size=(360, 780)):
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]}, is_mobile=size[0] < 768, has_touch=True)
     try:
         page.goto(url)
         page.locator(ready).first.wait_for()
@@ -136,3 +138,24 @@ def test_house_recipe_page_controls_are_44px(browser, server, data, view):
 def test_photos_page_controls_are_44px(browser, server, data, view):
     small = undersized(browser, f"{server}{view}#/photos", ".dstrip a")
     assert not small, "\n" + "\n".join(small)
+
+
+EDITOR_PAGES = {
+    "stats": ("#/stats", ".hb"), "more": ("#/more", "#loc-more"), "add": ("#/add", "#save"), "wanted": ("#/wanted", ".wtitle"),
+    "changes": ("#/changes", "#ch-list li"), "favorites": ("#/favorites", "#best li"), "try": ("#/try", ".rlist li"),
+    "review": ("#/review", ".rlist li"), "edit book": ("#/book/{book}/edit", "#save"), "index": ("#/book/{book}/index", "#pastebox"),
+    "edit recipe": ("#/recipe/{recipe}/edit", "#step-rows .ectl"), "photos": ("#/photos", ".dstrip a"), "book": ("#/book/{book}", "#rl .acts .more"),
+}
+
+
+@pytest.mark.parametrize("size", [(360, 780), (1024, 768)], ids=["phone", "kitchen tablet"])
+@pytest.mark.parametrize("name", EDITOR_PAGES)
+def test_editor_pages_are_44px(browser, server, data, name, size):
+    c = A.app.test_client()
+    if name == "wanted" and not c.get("/admin/api/wanted").json["books"]:
+        assert c.post("/admin/api/books", json={"title": "Tap wanted", "status": "wanted"}).status_code < 300
+    rid = c.get(f"/admin/api/books/{data['book']}").json["recipes"][0]["id"]
+    assert c.put(f"/admin/api/recipes/{rid}", json={"want_to_try": True, "favorite": True}).status_code == 200
+    path, ready = EDITOR_PAGES[name]
+    small = undersized(browser, f"{server}/admin{path.format(**data)}", ready, size=size)
+    assert not small, f"{name}: controls under {MIN}px at {size[0]}px wide:\n" + "\n".join(small)

@@ -133,7 +133,7 @@ const currentRoute = () => location.hash.replace(/^#\/?/, "").split("?")[0];
 const ICONS = {
   book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5z"/><path d="M5 18a1.5 1.5 0 0 1 1.5-1.5H19"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
-  down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>', right: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>', left: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>', right: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
   pin: '<path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   cam: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/>',
   pot: '<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.5 12.5H5M19 12.5h2.5M9 6.5V4M15 6.5V4M12 6.5V3"/>',
@@ -576,7 +576,7 @@ const CK_WHEN = [["past_year", "<1y", "in the past year"], ["1_2_years", "1–2y
   ["5_10_years", "5–10y", "5–10 years ago"], ["over_10_years", "10+y", "over 10 years ago"], ["unknown", "?", "don't know when"]];
 const stripHTML = (r) => `<div class="rs">
     <div class="rate">${sliderHTML("Rating: " + r.name)}<span class="rend"><span class="ratev muted"></span>
-      <button type="button" class="link clear" title="Clear the rating" aria-label="Clear the rating" hidden>✕</button></span></div>
+      <button type="button" class="link clear" title="Clear the rating" aria-label="Clear the rating" hidden>${ic("x")}</button></span></div>
     <div class="ck" role="group" aria-label="${esc("Cooked before: " + r.name)}"><span class="ckl" aria-hidden="true">Cooked</span>${CK_WHEN.map(([k, t, words]) =>
       `<button type="button" class="ckb" data-when="${k}" aria-pressed="false" title="Cooked ${words}" aria-label="Cooked ${words}">${esc(t)}</button>`).join("")}</div></div>`;
 // The routes answer a missing recipe or entry with a plain 404 page, so api() has no message from the server for it.
@@ -1053,7 +1053,7 @@ function photoDialog(r, done) {
   const show = (list) => {
     grid.innerHTML = list.length ? list.map((p) => `<div class="pt" data-id="${p.id}"><button type="button" class="pv" aria-label="View photo${p.taken_on ? ", " + fmtDay(p.taken_on) : ""}"><img src="${esc(p.thumb)}" alt=""></button>
       <span class="small muted">${fmtDay(p.taken_on)}${p.caption ? " · " + esc(p.caption) : ""}${p.from_dinner_log ? " · from Dinner Log" : ""}</span>
-      <button type="button" class="x" title="Delete photo" aria-label="Delete photo">×</button></div>`).join("")
+      <button type="button" class="x" title="Delete photo" aria-label="Delete photo">${ic("x")}</button></div>`).join("")
       : `<p class="muted small" style="margin:0">No photos yet. Add some of the dish you made.</p>`;
     $$(".pt", grid).forEach((el) => {
       $(".pv", el).onclick = () => lightbox(list.map((p) => ({ ...p, recipe_name: r.name, recipe_page: r.page })), list.findIndex((p) => p.id === +el.dataset.id));
@@ -1097,8 +1097,8 @@ function lightbox(list, i) {
     d.innerHTML = `<img src="${esc(p.url)}" alt="${esc(p.recipe_name)}">
       <div class="lbbar"><div class="rn"><strong>${esc(p.recipe_name)}</strong>${p.recipe_page ? ` <span class="muted">p. ${esc(p.recipe_page)}</span>` : ""}
         <div class="small muted">${fmtDay(p.taken_on)}${p.caption ? " · " + esc(p.caption) : ""}</div></div>
-        ${list.length > 1 ? `<button data-go="-1" aria-label="Previous">‹</button><span class="small muted">${i + 1}/${list.length}</span><button data-go="1" aria-label="Next">›</button>` : ""}
-        <button data-close aria-label="Close">✕</button></div>`;
+        ${list.length > 1 ? `<button data-go="-1" aria-label="Previous">${ic("left")}</button><span class="small muted">${i + 1}/${list.length}</span><button data-go="1" aria-label="Next">${ic("right")}</button>` : ""}
+        <button data-close aria-label="Close">${ic("x")}</button></div>`;
     $$("[data-go]", d).forEach((b) => b.onclick = () => go(+b.dataset.go));
     $("[data-close]", d).onclick = () => d.close();
     if (had) ($(`[data-go="${was}"]`, d) || $("[data-close]", d)).focus();   // stay on ‹ or › (or Close)
@@ -1668,10 +1668,10 @@ async function recipeEditView(uid, params, cap = null) {
       <label class="f">Equipment <span class="small">(comma separated)</span><input name="equipment" placeholder="Dutch oven" value="${esc((d.equipment || []).join(", "))}"></label>
       <h2>Ingredients</h2>
       <ul class="erows" id="ing-rows"></ul>
-      <div class="actions"><button type="button" data-add="ing">+ Ingredient</button><button type="button" data-add="ing-sec">+ Section</button></div>
+      <div class="actions"><button type="button" data-add="ing">${ic("plus")}Ingredient</button><button type="button" data-add="ing-sec">${ic("plus")}Section</button></div>
       <h2>Steps</h2>
       <ol class="erows steps-e" id="step-rows"></ol>
-      <div class="actions"><button type="button" data-add="step">+ Step</button><button type="button" data-add="step-sec">+ Section</button></div>
+      <div class="actions"><button type="button" data-add="step">${ic("plus")}Step</button><button type="button" data-add="step-sec">${ic("plus")}Section</button></div>
       <label class="f">Notes<textarea name="notes" rows="3">${v("notes")}</textarea></label>
       <label class="f">Inspiration <span class="small">(where the idea came from)</span><input name="inspiration" value="${v("inspiration")}"></label>
       <p class="small muted" id="ret-note"></p>
@@ -1685,8 +1685,8 @@ async function recipeEditView(uid, params, cap = null) {
   form.addEventListener("keydown", (e) => {   // a phone's Go key in a one-line field must not save half a recipe
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
   });
-  const ctl = (i, n) => `<div class="ectl"><button type="button" data-a="up" aria-label="Move up" ${i ? "" : "disabled"}>↑</button>
-    <button type="button" data-a="down" aria-label="Move down" ${i < n - 1 ? "" : "disabled"}>↓</button><button type="button" data-a="del" aria-label="Remove">✕</button></div>`;
+  const ctl = (i, n) => `<div class="ectl"><button type="button" data-a="up" aria-label="Move up" ${i ? "" : "disabled"}>${ic("up")}</button>
+    <button type="button" data-a="down" aria-label="Move down" ${i < n - 1 ? "" : "disabled"}>${ic("down")}</button><button type="button" data-a="del" aria-label="Remove">${ic("x")}</button></div>`;
   const rowHTML = {
     ing: (x, i, n) => "sec" in x ? `<li class="erow sec" data-i="${i}"><div class="ef"><input data-k="sec" placeholder="Section, e.g. For the sauce" aria-label="Ingredient section" value="${esc(x.sec)}"></div>${ctl(i, n)}</li>`
       : `<li class="erow" data-i="${i}"><div class="ef iline">
@@ -1814,8 +1814,8 @@ function locationsManager(changed = () => {}) {
     if (mode === "move") return `<div class="lm-act"><select id="lm-in" aria-label="Move to">${locationOptions(locs, l.parent_id, { none: "(top level)", skip: below(l.id) })}</select>
       <button type="button" class="primary" data-do="move">Move</button><button type="button" data-do="cancel">Cancel</button></div>`;
     return `<div class="lm-act">
-      <button type="button" data-do="up" aria-label="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
-      <button type="button" data-do="down" aria-label="Move down" ${i === sibs.length - 1 ? "disabled" : ""}>↓</button>
+      <button type="button" data-do="up" aria-label="Move up" ${i === 0 ? "disabled" : ""}>${ic("up")}</button>
+      <button type="button" data-do="down" aria-label="Move down" ${i === sibs.length - 1 ? "disabled" : ""}>${ic("down")}</button>
       <button type="button" data-do="addform">Add inside</button><button type="button" data-do="renameform">Rename</button>
       <button type="button" data-do="moveform">Move</button><button type="button" class="danger" data-do="delete">Delete</button></div>`;
   };
@@ -1984,8 +1984,8 @@ async function editView(id) {
       <button id="ol">Find matches on Open Library</button></div><div id="newcover" class="coverpick"></div></div>
       <div id="cands" class="cands"></div></div>
     ${bookForm(b)}
-    <div class="actions"><button class="primary" id="save">Save</button><a class="btn" href="#/book/${id}">Cancel</a>
-      <span style="flex:1"></span><button class="danger" id="delete">Delete book</button></div>`;
+    <div class="actions formend"><button class="primary" id="save">Save</button><a class="btn" href="#/book/${id}">Cancel</a>
+      <button class="danger" id="delete">Delete book</button></div>`;
   const form = $("#bf");
   wireLocationPicker(form);
   wireWantFields(form);
@@ -2039,7 +2039,7 @@ async function addView() {
       <div id="lookres" class="small" style="margin-top:10px"></div>
       <div id="newcover" class="coverpick" style="margin-top:10px"></div>
     </div>
-    <label class="chk panel" style="margin-bottom:0"><input type="checkbox" id="dont-own"> Don't own it yet: add it to the wanted list (kept off the catalog)</label>
+    <label class="chk panel"><input type="checkbox" id="dont-own"> Don't own it yet: add it to the wanted list (kept off the catalog)</label>
     ${bookForm({})}
     <div class="actions"><button class="primary" id="save">Save book</button><button id="ol">Find matches by title</button></div>
     <div id="cands" class="cands panel hidden"></div>`;
@@ -2326,19 +2326,19 @@ async function moreView() {
       <p class="small muted" style="margin-top:0">Follow this device's light or dark setting, or pick one for this browser.</p>${themeHTML()}</div>
     <div class="panel"><h3>Import from Eat Your Books</h3>
       <p class="small muted" style="margin-top:0">Bring in your EYB Bookshelf (ISBNs, formats) and indexed recipes, then fetch covers.</p>
-      <a class="btn primary" href="#/eyb">Open importer</a></div>
+      <a class="btn" href="#/eyb">Open importer</a></div>
     <div class="panel"><h3>House recipes</h3>
       <p class="small muted" style="margin-top:0">Our own recipes, with ingredients and steps, in one house book. Only signed-in members see them unless you make the book public.</p>
-      <div class="actions" style="margin:0"><a class="btn primary" href="#/recipe/new">New recipe</a><a class="btn" href="#/house">Open the house book</a></div></div>
+      <div class="actions" style="margin:0"><a class="btn" href="#/recipe/new">New recipe</a><a class="btn" href="#/house">Open the house book</a></div></div>
     <div class="panel"><h3>Recipes from websites</h3>
       <p class="small muted" style="margin-top:0">Save recipes from NYT Cooking and other sites by their links: your whole Recipe Box at once, or one at a time from your phone's share sheet.</p>
-      <a class="btn primary" href="#/links">Add from links</a></div>
+      <a class="btn" href="#/links">Add from links</a></div>
     <div class="panel"><h3>Shelf locations</h3>
       <p class="small muted" style="margin-top:0">Rooms, shelves, anything nested: add, rename, move, reorder or delete. Each book's location shows on the public catalog.</p>
-      <button class="primary" id="loc-more">Manage locations</button></div>
+      <button id="loc-more">Manage locations</button></div>
     <div class="panel"><h3>Recent changes</h3>
       <p class="small muted" style="margin-top:0">Who changed which book, recipe or shelf, and when. Undo a change or a whole import from here.</p>
-      <a class="btn primary" href="#/changes">Open recent changes</a></div>
+      <a class="btn" href="#/changes">Open recent changes</a></div>
     <div class="panel"><h3>Lists</h3><div class="actions" style="margin:0">
       <a class="btn" href="#/favorites">Favorites</a><a class="btn" href="#/rated">Highly rated</a>
       <a class="btn" href="#/try">Want to try</a><a class="btn" href="#/review">Needs review</a>
@@ -2715,7 +2715,7 @@ async function eybView() {
     $("#inglist").innerHTML = ingredients.length ? `<ul class="rlist">${ingredients.map((i) => `<li data-id="${i.id}" data-hint="${i.hint ? 1 : 0}"><div class="rn">
       <a href="#/?ingredient=${encodeURIComponent(i.name)}">${esc(i.name)}</a>${i.hint ? ` <span class="small muted">· search hint</span>` : ""}</div><span class="pg">${i.n.toLocaleString()} recipes</span>
       <span class="acts"><button class="kind" title="${i.hint ? "Show as a chip on the catalog page" : "Make it a search hint: no chip on the catalog page"}">${i.hint ? "Show chip" : "Hide chip"}</button>
-      <button class="rm" title="Remove this ingredient tag (recipes stay)" aria-label="Remove the tag ${esc(i.name)} (recipes stay)">✕</button></span></li>`).join("")}</ul>` : "";
+      <button class="rm" title="Remove this ingredient tag (recipes stay)" aria-label="Remove the tag ${esc(i.name)} (recipes stay)">${ic("x")}</button></span></li>`).join("")}</ul>` : "";
     $$("#inglist .kind").forEach((b) => b.onclick = async () => {
       const li = b.closest("li");
       try { await api("ingredients/" + li.dataset.id, { method: "PUT", body: { hint: li.dataset.hint !== "1" } }); } catch (e) { toast(e.message); return; }
@@ -3002,19 +3002,19 @@ async function statsView() {
   const missing = (k) => s.missing[k] ? `${s.missing[k]} book${s.missing[k] === 1 ? " has" : "s have"} no ${k === "year" ? "publication year" : k} recorded` : "";
   const note = (k) => s.missing[k] ? `<p class="small muted" style="margin-top:0">${missing(k)}.</p>` : "";
   view.innerHTML = `<h1>Stats</h1>
-    <div class="tiles">
-      <div class="tile"><div class="tv">${s.books}</div><div class="tk">cookbooks</div></div>
-      <div class="tile"><div class="tv">${s.recipes.toLocaleString()}</div><div class="tk">recipes indexed${s.books_indexed ? ` from ${s.books_indexed} indexes` : ""}</div></div>
-      <div class="tile"><div class="tv">${s.dinners_last_year}</div><div class="tk">cookbook dinners, last 12 months</div></div>
-      <div class="tile"><div class="tv">${s.books_cooked_from}</div><div class="tk">books cooked from, ever</div></div>
-      ${s.online.length ? `<div class="tile"><div class="tv">${s.online.reduce((t, o) => t + o.recipes, 0).toLocaleString()}</div><div class="tk">recipes saved from ${s.online.map((o) => `<a href="#/book/${o.id}">${esc(o.title)}</a>`).join(", ")}</div></div>` : ""}
-    </div>
+    <dl class="facts totals">
+      <div><dt>Cookbooks</dt><dd>${s.books}</dd></div>
+      <div><dt>Recipes indexed${s.books_indexed ? ` from ${s.books_indexed} indexes` : ""}</dt><dd>${s.recipes.toLocaleString()}</dd></div>
+      <div><dt>Cookbook dinners, last 12 months</dt><dd>${s.dinners_last_year}</dd></div>
+      <div><dt>Books cooked from, ever</dt><dd>${s.books_cooked_from}</dd></div>
+      ${s.online.length ? `<div><dt>Recipes saved from ${s.online.map((o) => `<a href="#/book/${o.id}">${esc(o.title)}</a>`).join(", ")}</dt><dd>${s.online.reduce((t, o) => t + o.recipes, 0).toLocaleString()}</dd></div>` : ""}
+    </dl>
     ${dl.available ? `<div class="panel wide"><h3>Cookbook dinners per month</h3>
       <div class="vbars" role="img" aria-label="Cookbook dinners per month, last 12 months">${months.map((m) => `<div class="vb" tabindex="0" data-tip="${m.label}: ${m.n} dinner${m.n === 1 ? "" : "s"}">
-        <span class="vv">${m.n || ""}</span><span class="vf" style="height:${(m.n / mmax) * 100}%"></span><span class="vl">${m.label}</span></div>`).join("")}</div></div>` : ""}
+        <span class="vv">${m.n || ""}</span><span class="vf" style="--n:${m.n / mmax}"></span><span class="vl">${m.label}</span></div>`).join("")}</div></div>` : ""}
     <div class="cols">
       <div class="panel"><h3>Most cooked-from books</h3>${s.top_books.length ? hbars(s.top_books, (r) => r.title, (r) => r.n, (r) => `#/book/${r.id}`, (r) => (r.last || r.last_label ? `, last ${lastText(r.last, r.last_label)}` : "")) : `<p class="small muted">Nothing cooked from a book yet.</p>`}</div>
-      <div class="panel"><h3>Best-rated recipes <a class="small" href="#/rated">All rated 8+ →</a></h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
+      <div class="panel"><h3>Best-rated recipes <a class="small" href="#/rated">All rated 8+ →</a></h3>${s.top_recipes.length ? `<ul class="rlist">${s.top_recipes.map((r) => `<li><div class="rn"><a href="#/book/${r.book_id}">${esc(r.name)}</a><div class="bk">${esc(r.book_title)}${r.n ? ` · cooked ${r.n}×` : ""}</div></div><span class="rating">${num(r.avg)}</span></li>`).join("")}</ul>` : `<p class="small muted">No ratings yet.</p>`}</div>
       <div class="panel"><h3>Cuisines</h3><p class="small muted" style="margin-top:0">Books per cuisine${(s.cuisines.find((c) => c.name === "(none)") || {}).books ? ` · ${s.cuisines.find((c) => c.name === "(none)").books} books have no cuisine set` : ""}</p>${hbars(s.cuisines.filter((c) => c.name !== "(none)").slice(0, 14), (r) => r.name, (r) => r.books, (r) => r.name === "(none)" ? "#/" : `#/?cuisine=${encodeURIComponent(r.name)}`, (r) => ` books, cooked ${r.cooked}×`)}</div>
       <div class="panel"><h3>Off the shelf <span class="muted small">${s.off_shelf.length}</span></h3>${s.off_shelf.length ? `<ul class="rlist">${s.off_shelf.map((b) => `<li><div class="rn"><a href="#/book/${b.id}">${esc(b.title)}</a></div><span class="pg">since ${fmtDay(b.out_since)}</span></li>`).join("")}</ul>` : `<p class="small muted">Everything's on the shelf. Use “Pulled out” on a book's page.</p>`}</div>
     </div>
@@ -3033,7 +3033,7 @@ async function statsView() {
         const ix = s.shelf_check.index;
         return `<p class="small muted" style="margin-top:0">${ix.indexed} of ${ix.total} cookbooks have an index in the catalog.</p>
           <div class="prog"><span class="bar"><span style="width:${ix.total ? Math.round((ix.indexed / ix.total) * 100) : 0}%"></span></span></div>
-          ${ix.not_indexed ? `<p><a href="#/review">Not indexed yet (${ix.not_indexed}) →</a></p>` : `<p class="small muted">Every cookbook is indexed.</p>`}`;
+          ${ix.not_indexed ? `<p><a class="go" href="#/review">Not indexed yet (${ix.not_indexed}) →</a></p>` : `<p class="small muted">Every cookbook is indexed.</p>`}`;
       })()}</div>
     </div>
     <h2 class="stats-h">The collection</h2>

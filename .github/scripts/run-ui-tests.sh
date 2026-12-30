@@ -30,6 +30,7 @@ for f in \
     tests/test_theme_ui.py \
     tests/test_offline_ui.py \
     tests/test_photos_ui.py \
+    tests/test_editor_layout_ui.py \
 ; do
     printf '\n== %s\n' "$f"
     status=0

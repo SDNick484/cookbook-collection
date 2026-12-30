@@ -26,6 +26,7 @@ import shutil
 import sqlite3
 import stat
 import sys
+from datetime import date
 from pathlib import Path
 
 SAFE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:jpe?g|png|webp)", re.I)  # a bare name, never a path
@@ -52,6 +53,7 @@ class Report:
         self.counts = {t: {"insert": 0, "update": 0, "skip": 0, "delete": 0} for t in TABLES}
         self.new_names = {"authors": 0, "tags": 0, "ingredients": 0, "locations": 0}
         self.hints_set = 0
+        self.days_named = 0      # days in the photo gallery given a name, or a different one
         self.deleted_books = []  # (uid, title) of the books --replace removes (or, in a dry run, would)
         self.dry_run = False
         # Cover and photo files the export references. "copied" is "would copy" in a dry run.
@@ -697,6 +699,32 @@ def _replace(ctx, rep, log):
         con.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM book_tags)")
 
 
+def _photo_days(ctx, days, rep):
+    """The named days of the photo gallery ({day: name}). An export from before they existed has no such key and
+    changes nothing; with --replace a name the file doesn't list goes."""
+    import photos
+    if not isinstance(days, dict):
+        return
+    A, keep = ctx.A, set()
+    for day, name in days.items():
+        name = A.clean(name) if isinstance(name, str) else None
+        try:
+            ok = date.fromisoformat(day).isoformat() == day
+        except ValueError:
+            ok = False
+        if not ok or not name or len(name) > photos.DAY_NAME_MAX:
+            rep.warnings.append(f"photo day {day!r}: not a date with a name of up to {photos.DAY_NAME_MAX} characters, left out")
+            continue
+        keep.add(day)
+        rep.days_named += ctx.con.execute(
+            "INSERT INTO photo_days(day, name) VALUES (?,?) ON CONFLICT(day) DO UPDATE SET name=excluded.name "
+            "WHERE name<>excluded.name", (day, name)).rowcount
+    if ctx.replace:
+        for (day,) in ctx.con.execute("SELECT day FROM photo_days").fetchall():
+            if day not in keep:
+                ctx.con.execute("DELETE FROM photo_days WHERE day=?", (day,))
+
+
 def check_version(data):
     A = _app()
     v = data.get("version", 0)  # exports from before the key existed are accepted
@@ -774,6 +802,7 @@ def import_data(con, data, *, replace=False, dry_run=False, photos_dir=None, log
             if isinstance(name, str) and ctx.ing.clean_name(name):
                 iid = A.name_id(con, "ingredients", ctx.ing.clean_name(name))
                 rep.hints_set += con.execute("UPDATE ingredients SET hint=1 WHERE id=? AND hint=0", (iid,)).rowcount
+        _photo_days(ctx, data.get("photo_days"), rep)
         rep.new_names = {t: _count(con, t) - before[t] for t in rep.new_names}
         if replace:
             _replace(ctx, rep, log)
@@ -834,6 +863,8 @@ def format_report(rep):
     out.append(f"New:    {n['authors']} authors, {n['tags']} tags, {n['ingredients']} ingredient tags, "
                f"{n['locations']} shelf locations"
                + (f" ({rep.hints_set} marked as search hints)" if rep.hints_set else ""))
+    if rep.days_named:
+        out.append(f"Photos: {rep.days_named} day(s) named")
     f = rep.files
     if f["present"] or f["copied"] or f["missing"] or f["unusable"]:
         out.append(f"Files:  {f['copied']} {'to copy' if rep.dry_run else 'copied'}, {f['present']} already here, "

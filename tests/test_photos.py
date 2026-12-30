@@ -191,3 +191,82 @@ def test_export_lists_photos(c, tacos):
     book = next(b for b in c.get("/admin/api/export.json").json["books"] if b["id"] == bid)
     rec = next(r for r in book["recipes"] if r["id"] == rid)
     assert rec["photos"] == [{"file": f, "taken_on": "2026-10-18", "caption": None}]
+
+
+# ------------------------------------------------------------------ named days
+def name_day(c, day, name, **kw):
+    return c.put(f"/admin/api/photo-days/{day}", json={"name": name}, **kw)
+
+
+def test_a_day_can_be_named_and_cleared(c, tacos):
+    _, rid = tacos
+    upload(c, rid, jpeg(), taken_on="2021-12-25")
+    assert name_day(c, "2021-12-25", "  Christmas breakfast ").json == {"day": "2021-12-25", "name": "Christmas breakfast"}
+    for url, kw in (("/api/photos", {"headers": CF}), ("/admin/api/photos", {})):
+        assert c.get(url, **kw).json["days"]["2021-12-25"] == "Christmas breakfast"
+    name_day(c, "2021-12-25", "Christmas lunch")
+    assert c.get("/api/photos").json["days"]["2021-12-25"] == "Christmas lunch"
+    assert name_day(c, "2021-12-25", "").json["name"] is None
+    assert "2021-12-25" not in c.get("/api/photos").json["days"]
+
+
+def test_naming_a_day_is_checked(c, tacos):
+    _, rid = tacos
+    upload(c, rid, jpeg(), taken_on="2021-12-26")
+    assert name_day(c, "2021-12-26", "x" * P.DAY_NAME_MAX).status_code == 200
+    assert name_day(c, "2021-12-26", "x" * (P.DAY_NAME_MAX + 1)).status_code == 400
+    assert name_day(c, "2021-12-26", 5).status_code == 400
+    assert name_day(c, "yesterday", "A name").status_code == 400
+    assert name_day(c, "%20", "A name").status_code == 400
+    assert name_day(c, "1999-01-01", "No photos").status_code == 404
+    assert name_day(c, "2021-12-26", "Mine now", headers=CF).status_code == 401
+    assert c.get("/api/photos").json["days"]["2021-12-26"] == "x" * P.DAY_NAME_MAX
+    name_day(c, "2021-12-26", "")
+
+
+def test_a_day_with_only_private_photos_keeps_its_name_private(c, tacos):
+    _, rid = tacos
+    site = c.post("/admin/api/books", json={"title": "Another Example Site"}).json["id"]
+    srid = c.post(f"/admin/api/books/{site}/recipes", json={"name": "Weeknight dal"}).json["id"]
+    con = A.connect()
+    con.execute("UPDATE books SET kind='online', site='recipes.example.com' WHERE id=?", (site,))
+    con.commit(); con.close()
+    upload(c, srid, jpeg(), taken_on="2021-11-01")
+    name_day(c, "2021-11-01", "Quiet dinner")
+    assert c.get("/admin/api/photos").json["days"]["2021-11-01"] == "Quiet dinner"
+    r = c.get("/api/photos", headers=CF)
+    assert "2021-11-01" not in r.json["days"] and b"Quiet dinner" not in r.data
+    upload(c, rid, jpeg(), taken_on="2021-11-01")          # a public photo that day: the name comes with it
+    assert c.get("/api/photos", headers=CF).json["days"]["2021-11-01"] == "Quiet dinner"
+    name_day(c, "2021-11-01", "")
+    c.delete(f"/admin/api/books/{site}")
+
+
+def test_day_names_travel_in_the_export(c, tacos):
+    import importer
+    _, rid = tacos
+    for day in ("2021-10-01", "2021-10-02"):
+        upload(c, rid, jpeg(), taken_on=day)
+        name_day(c, day, f"Day {day[-1]}")
+    data = c.get("/admin/api/export.json").json
+    assert data["photo_days"] == {"2021-10-01": "Day 1", "2021-10-02": "Day 2"}
+
+    def load(photo_days, **kw):
+        con = A.connect()
+        try:
+            rep = importer.import_data(con, {**data, "photo_days": photo_days}, **kw)
+            return rep, dict(con.execute("SELECT day, name FROM photo_days").fetchall())
+        finally:
+            con.close()
+    rep, days = load({"2021-10-01": "Changed", "soon": "x", "2021-10-03": "y" * 61, "2021-10-04": 7})
+    assert days == {"2021-10-01": "Changed", "2021-10-02": "Day 2"} and rep.days_named == 1
+    assert sum("photo day" in w for w in rep.warnings) == 3
+    assert load({"2021-10-01": "Dry"}, dry_run=True)[1]["2021-10-01"] == "Changed"
+    rep, days = load({"2021-10-01": "Changed"}, replace=True)
+    assert days == {"2021-10-01": "Changed"} and rep.days_named == 0
+    old = {k: v for k, v in data.items() if k != "photo_days"}   # an export from before days had names
+    con = A.connect()
+    importer.import_data(con, old, replace=True)
+    assert con.execute("SELECT count(*) FROM photo_days").fetchone()[0] == 1
+    con.close()
+    name_day(c, "2021-10-01", "")

@@ -194,6 +194,9 @@ def verify(old_data, new_data, base, health, log_text):
     check(count(new, "remembered") == 0, "no remembered cookings for an old database")
     check(count(new, "cookings") == count(new, "cooked"), "the cookings view holds exactly the Dinner Log cookings")
 
+    step("Photo days")
+    check(count(new, "photo_days") == 0, "the table of named photo days was added, empty")
+
     step("Change history")
     cols = [r[1] for r in new.execute("PRAGMA table_info(changes)")]
     check(cols[:9] == ["id", "at", "actor", "entity", "entity_uid", "action", "before", "after", "batch_id"],

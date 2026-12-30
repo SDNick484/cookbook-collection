@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T07:46:19Z",
+  "generatedAt": "2026-12-29T23:01:46Z",
   "title": "Design System: Cookbook Collection",
   "extensions": {
     "colorMeta": {
@@ -631,7 +631,7 @@
       },
       {
         "name": "The Names in Serif Rule",
-        "body": "Serif is for headings and the names of books and suggested dishes. Buttons, fields, badges, rows, and steps are sans.",
+        "body": "Serif is for headings and the names of books, suggested dishes, and dishes on the Photos page. Buttons, fields, badges, rows, and steps are sans.",
         "section": "typography"
       },
       {
@@ -662,7 +662,7 @@
     ],
     "dos": [
       "Do let the covers carry the color on the shelf. Keep everything around them paper, ink, and well.",
-      "Do let the food lead on the Photos page, with large photos and room for captions.",
+      "Do let the food lead on the Photos page, with one large photo at a time in its own shape.",
       "Do put where to find a dish (page, book, shelf) beside its name wherever a dish appears.",
       "Do save frequent actions on the tap, in the row, with no dialog.",
       "Do use ink for the one main action on a surface and for every selected state.",
@@ -684,6 +684,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "112811851bee0b094b9c25875d177cbae5a4fded9cabfcaae2a25b0bc4b652a2"
+    "digest": "630b6ba808ecc042ab65354957c5a64307e6d491ede878496fc556d80ee21e6f"
   }
 }

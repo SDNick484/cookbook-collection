@@ -29,6 +29,7 @@ for f in \
     tests/test_remembered_ui.py \
     tests/test_theme_ui.py \
     tests/test_offline_ui.py \
+    tests/test_photos_ui.py \
 ; do
     printf '\n== %s\n' "$f"
     status=0

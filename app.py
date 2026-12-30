@@ -2063,6 +2063,8 @@ def export_json():
     body = json.dumps({"version": EXPORT_VERSION, "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                        "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),  # local time; kept for older readers
                        "ingredient_hints": hints,  # tags that are search hints (no chip on the catalog page)
+                       "photo_days": {r["day"]: r["name"] for r in  # named days in the photo gallery (photos.py)
+                                      db().execute("SELECT day, name FROM photo_days ORDER BY day")},
                        "books": books}, ensure_ascii=False, indent=1)
     return Response(body, mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=cookbooks.json"})

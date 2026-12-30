@@ -37,7 +37,7 @@ It searches the recipes inside the physical cookbooks this family owns, and rank
 - Cook: suggestions by mode (Never made, Not lately, Want to try, From a neglected book, Any), by ingredient, and by cuisine, with a nudge for what is in season.
 - Favorites, Highly rated, Stats, Shelf check, and Wanted books with a price watch.
 - House recipes, written by the family. These have full ingredients and steps, scaling, tick-off lists, and step timers.
-- Photos ("What we've cooked"): a public gallery of dishes the family made, newest first, each linked to its book. Here the food is the point, and the page may feel like a food blog.
+- Photos ("What we've cooked"): a public page of dishes the family made, one day at a time and newest first, each linked to its book and recipe. Editors can name a special day. Here the food is the point, and the page may feel like a food blog.
 - Index import from pasted text, photos, and digital cookbook files. Recent changes, with undo.
 
 **Constraints that affect design**

@@ -1,4 +1,4 @@
-"""Every visible control on the book page and the house recipe page is at least 44 x 44 CSS px on a phone.
+"""Every visible control on the book page, the house recipe page and the Photos page is at least 44 x 44 CSS px on a phone.
 
 Editors use the app on Android phones; a 26 px row button is a missed tap. This opens the pages at 360 px wide
 (the narrowest common Android width) in Chromium, public and editor views, and fails listing every control that
@@ -83,6 +83,9 @@ def data():
     Image.new("RGB", (300, 200), "#aa6633").save(img, "JPEG")
     c.post(f"/admin/api/recipes/{rid}/photos", data={"file": (io.BytesIO(img.getvalue()), "dish.jpg")},
            content_type="multipart/form-data")
+    other = c.get(f"/admin/api/books/{bid}").json["recipes"][1]["id"]   # a second day, so the Photos page has its strip
+    c.post(f"/admin/api/recipes/{other}/photos", data={"file": (io.BytesIO(img.getvalue()), "dish.jpg"), "taken_on": "2020-02-02"},
+           content_type="multipart/form-data")
     house = c.post("/admin/api/house/recipes", json={
         "name": "Tap test ragù", "servings": 4, "prep_minutes": 20, "cook_minutes": 90, "methods": ["braise"],
         "ingredients": [{"quantity_text": "500", "unit": "g", "item": "beef", "prep_note": "cubed"},
@@ -127,3 +130,9 @@ def test_open_menus_are_44px(browser, server, data, menu):
 def test_house_recipe_page_controls_are_44px(browser, server, data, view):
     small = undersized(browser, f"{server}{view}#/recipe/{data['recipe']}", ".rsteps .timer")
     assert not small, f"{view} recipe page: controls under {MIN}px at 360px wide:\n" + "\n".join(small)
+
+
+@pytest.mark.parametrize("view", ["/", "/admin"])
+def test_photos_page_controls_are_44px(browser, server, data, view):
+    small = undersized(browser, f"{server}{view}#/photos", ".dstrip a")
+    assert not small, "\n" + "\n".join(small)

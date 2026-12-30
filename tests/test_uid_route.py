@@ -94,7 +94,7 @@ def test_back_skips_the_redirect(browser, server, catalog):
     page = open_at(browser, f"{server}/#/photos")
     page.wait_for_selector("#view")
     page.goto(f"{server}/#/uid/{catalog['book_uid']}")
-    page.wait_for_selector("h1")
+    page.get_by_role("heading", name="Uid Route Cookbook", level=1).wait_for()   # the Photos page has an h1 too
     page.go_back()
     page.wait_for_function("location.hash === '#/photos'")
 

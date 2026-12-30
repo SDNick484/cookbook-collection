@@ -258,7 +258,7 @@ Warm, low-chroma paper and ink, with rust, green, and amber kept for meaning. Th
 ### Named Rules
 **The One Weight Rule.** Text is weight 500. Size, face, and tone carry the hierarchy. 600 is only for emphasis inside a sentence (`strong`), and 700 is never used.
 
-**The Names in Serif Rule.** Serif is for headings and the names of books and suggested dishes. Buttons, fields, badges, rows, and steps are sans.
+**The Names in Serif Rule.** Serif is for headings and the names of books, suggested dishes, and dishes on the Photos page. Buttons, fields, badges, rows, and steps are sans.
 
 **The Steady Numbers Rule.** Pages, counts, quantities, and timers use tabular figures, so columns line up and a running timer doesn't shift.
 
@@ -342,10 +342,14 @@ One slider with ten cells, tapped or dragged, in half steps. Filled stars are in
 ### Recipe steps
 The current step is a raised card with an ink number. Finished steps sink into a well with a check and a strike. Timers are 56px pills that turn to ink while running and dock at the bottom of the screen.
 
-### Photo gallery
-The Photos page, "What we've cooked": the one place where food photography leads. Today it is a grid of square photos at least 200px wide (two across on small phones), newest first, with 6px corners. Under each are the dish, its book in italic serif with the page, the date, and any caption. A tap opens the photo large, with arrows to step through the rest.
+### Photos page
+"What we've cooked": the one place where food photography leads. It shows one day at a time, newest first.
+- **The day:** a very large photo in its own shape, never cropped, up to nearly the height of the window, so the day before shows at the fold. From 1000px the words sit in a 384px column at the right (280px on the kitchen tablet). Below that they go under the photo, and on phones the photo runs edge to edge.
+- **The words:** the date in muted serif, the dish as the heading (500, 34px/40px serif; 28px/34px below 1200px), then its book in sans with the page badge. Dishes of the same day follow each other under one date, at 24px/29px.
+- **A named day:** the name takes the heading, with the date under it. It is rare, and an ordinary day shows no empty place for one. Editors tap the date to write it, in place.
+- **The strip:** 44 by 58px photos of every day, grouped by year, with an ink ring on the current one. It holds the bottom of the words column, and the bottom of the screen on smaller sizes. With more than a dozen days, a year pill joins it.
 
-It has room to go further in a food blog's direction: bigger photos, uneven layouts, and captions given space to tell the story. It still uses the app's colors and type, uses only photos the family took, and keeps the book and page with every dish.
+It uses the app's colors and type, uses only photos the family took, and keeps the book and page with every dish.
 
 **The Photos Page Rule.** Food photography may lead on the Photos page and nowhere else. On other pages a dish photo is a small supporting picture beside the recipe or book it belongs to.
 
@@ -356,7 +360,7 @@ Row and book actions open in a popover beside their button, and as a bottom shee
 
 ### Do:
 - **Do** let the covers carry the color on the shelf. Keep everything around them paper, ink, and well.
-- **Do** let the food lead on the Photos page, with large photos and room for captions.
+- **Do** let the food lead on the Photos page, with one large photo at a time in its own shape.
 - **Do** put where to find a dish (page, book, shelf) beside its name wherever a dish appears.
 - **Do** save frequent actions on the tap, in the row, with no dialog.
 - **Do** use ink for the one main action on a surface and for every selected state.
